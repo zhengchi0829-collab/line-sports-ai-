@@ -62,6 +62,15 @@ class MembershipTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(await store.set_expiry(ident, 1799999999))
             self.assertFalse(await store.set_expiry("invalid", 0))
 
+    def test_membership_required_by_default(self):
+        from app.membership import enabled
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("MEMBER_ACTIVATION_REQUIRED", None)
+            self.assertTrue(enabled())
+        for value in ("0", "false", "no"):
+            with patch.dict(os.environ, {"MEMBER_ACTIVATION_REQUIRED": value}):
+                self.assertFalse(enabled())
+
     async def test_disabled_does_not_affect_existing_users(self):
         with patch.dict(os.environ, {"MEMBER_ACTIVATION_REQUIRED": "0"}):
             store = AsyncMock()
