@@ -53,6 +53,35 @@ class PlaySportTests(unittest.TestCase):
         self.assertEqual(parse_football(
             HTML, NOW.date(), cutoff=datetime(2026, 11, 16, 23, 30, tzinfo=TZ)), {})
 
+    def test_busy_public_page_size_limit(self):
+        from unittest.mock import patch
+        from scripts.tw_playsport_fallback import ROBOTS
+        from io import BytesIO
+
+        class Response(BytesIO):
+            status = 200
+            def __init__(self, url, body):
+                super().__init__(body)
+                self.url = url
+
+        def open_page(req, timeout):
+            url = req.full_url
+            body = (b"User-agent: *\nAllow: /" if url == ROBOTS else
+                    b" " * 1_100_000 + HTML.encode("utf-8"))
+            return Response(url, body)
+
+        with patch("scripts.tw_playsport_fallback.urlopen", side_effect=open_page):
+            _, html = fetch_public_football(NOW.date())
+            self.assertEqual(len(parse_football(html, NOW.date(), cutoff=NOW)["足球"]), 1)
+
+        def oversized_page(req, timeout):
+            url = req.full_url
+            return Response(url, b"User-agent: *\nAllow: /" if url == ROBOTS else b"x" * 8_000_001)
+
+        with patch("scripts.tw_playsport_fallback.urlopen", side_effect=oversized_page):
+            with self.assertRaisesRegex(ValueError, "PAGE_TOO_LARGE"):
+                fetch_public_football(NOW.date())
+
     def test_robots_disallow_is_respected(self):
         def fetch(url):
             if url.endswith("/robots.txt"):

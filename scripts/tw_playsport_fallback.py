@@ -212,8 +212,11 @@ def fetch_public_football(day, fetch=None):
         with urlopen(req, timeout=16) as response:
             if response.status != 200 or urlparse(response.url).hostname != "www.playsport.cc":
                 raise OddsSourceError("NON_SUCCESS_OR_REDIRECT")
-            raw = response.read(1_000_001)
-            if len(raw) > 1_000_000:
+            # Busy matchdays can exceed 1 MB. Keep a bounded read; robots
+            # and HTTP access checks remain unchanged.
+            limit = 1_000_000 if url == ROBOTS else 8_000_000
+            raw = response.read(limit + 1)
+            if len(raw) > limit:
                 raise OddsSourceError("PAGE_TOO_LARGE")
             return raw.decode("utf-8", errors="replace")
     get = fetch or fetch_url
