@@ -42,7 +42,13 @@ if existing == 'active' and (existing_expiry == 0 or existing_expiry > now) then
     return 'already'
 end
 local member_expiry = 0
-if days > 0 then member_expiry = now + days * 86400 end
+local fixed = tonumber(redis.call('HGET', KEYS[1], 'member_expires') or '0')
+if fixed > 0 then
+    if fixed <= now then return 'invalid' end
+    member_expiry = fixed
+elseif days > 0 then
+    member_expiry = now + days * 86400
+end
 redis.call('HSET', KEYS[1], 'status', 'used', 'used_at', now, 'member', ARGV[2])
 redis.call('HSET', KEYS[2], 'status', 'active', 'activated', now,
     'expires', member_expiry, 'code', ARGV[3])
@@ -54,7 +60,7 @@ return 'ok'
 ISSUE = """
 if redis.call('EXISTS', KEYS[1]) ~= 0 then return 0 end
 redis.call('HSET', KEYS[1], 'status', 'issued', 'created', ARGV[1],
-    'expires', ARGV[2], 'days', ARGV[3], 'label', ARGV[4])
+    'expires', ARGV[2], 'days', ARGV[3], 'label', ARGV[4], 'member_expires', ARGV[6])
 redis.call('ZADD', KEYS[2], ARGV[1], ARGV[5])
 return 1
 """
@@ -68,6 +74,26 @@ if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end
 redis.call('HSET', KEYS[1], 'status', 'revoked')
 return 1
 """
+
+
+SET_EXPIRY = """
+if redis.call('HGET', KEYS[1], 'status') ~= 'active' then return 0 end
+local expires = tonumber(ARGV[1])
+if expires ~= 0 and expires <= tonumber(ARGV[2]) then return 0 end
+redis.call('HSET', KEYS[1], 'expires', expires)
+return 1
+"""
+
+
+def parse_expiry(value, now=None):
+    """Convert an explicit Taiwan local date/time to a UTC epoch."""
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}", str(value)):
+        raise ValueError("invalid_datetime")
+    expires = int(datetime.fromisoformat(value).replace(tzinfo=TZ).timestamp())
+    now = int(time.time()) if now is None else now
+    if not now < expires <= now + 3650 * 86400:
+        raise ValueError("invalid_expiry")
+    return expires
 
 
 def digest(value):
@@ -121,15 +147,19 @@ class Membership:
         expires = int(info.get("expires", "0"))
         return info.get("status") == "active" and (expires == 0 or expires > int(time.time()))
 
-    async def issue(self, days, label=""):
+    async def issue(self, days, label="", member_expires=0):
         if not isinstance(days, int) or not 0 <= days <= 3650:
             raise ValueError("invalid_duration")
+        now = int(time.time())
+        if not isinstance(member_expires, int) or (member_expires != 0 and
+                (days != 0 or not now < member_expires <= now + 3650 * 86400)):
+            raise ValueError("invalid_expiry")
         code = "HZ-" + secrets.token_hex(16).upper()
         ident = digest(code)
-        now = int(time.time())
+        redeem_until = min(now + CODE_TTL, member_expires) if member_expires else now + CODE_TTL
         result = await self._call("eval", ISSUE, 2, PREFIX + "code:" + ident,
-                                  PREFIX + "codes", now, now + CODE_TTL,
-                                  days, str(label)[:80], ident)
+                                  PREFIX + "codes", now, redeem_until,
+                                  days, str(label)[:80], ident, member_expires)
         if result != 1:
             raise RuntimeError("code_collision")
         return code
@@ -149,6 +179,15 @@ class Membership:
             return False
         script = REVOKE_CODE if kind == "code" else REVOKE_MEMBER
         return bool(await self._call("eval", script, 1, PREFIX + kind + ":" + ident))
+
+    async def set_expiry(self, ident, expires):
+        now = int(time.time())
+        if not DIGEST.fullmatch(ident) or not isinstance(expires, int):
+            return False
+        if expires != 0 and not now < expires <= now + 3650 * 86400:
+            return False
+        return bool(await self._call("eval", SET_EXPIRY, 1,
+                                    PREFIX + "member:" + ident, expires, now))
 
     async def list_recent(self, kind, limit=100, offset=0):
         if kind not in ("code", "member"):
@@ -264,8 +303,11 @@ async def _page(request, notice="", issued="", offset=0):
         display = "已過期" if expired else {"issued": "未使用", "used": "已開通", "revoked": "已作廢"}.get(status, "未知")
         action = (_form("revoke", ident, "code") + '<button class="secondary">作廢</button></form>'
                   if status == "issued" and not expired else "")
+        fixed = int(row.get("member_expires", "0"))
+        days = int(row.get("days", "0"))
+        duration = _stamp(fixed) if fixed else (f"開通後 {days} 天" if days else "永久")
         code_rows.append(f"<tr><td>{_e(ident[:12])}</td><td>{_e(row.get('label',''))}</td>"
-                         f"<td>{display}</td><td>{_stamp(row.get('expires'))}</td><td>{action}</td></tr>")
+                         f"<td>{display}</td><td>{_stamp(row.get('expires'))}</td><td>{duration}</td><td>{action}</td></tr>")
     member_rows = []
     for ident, row in members:
         status = row.get("status", "")
@@ -273,6 +315,12 @@ async def _page(request, notice="", issued="", offset=0):
         active = status == "active" and (expiry == 0 or expiry > now)
         action = (_form("revoke", ident, "member") + '<button class="secondary">停用</button></form>'
                   if active else "")
+        if status == "active":
+            action += (_form("set_expiry", ident, "member")
+                       + '<label>新到期時間 <input type="datetime-local" name="member_expires" required></label>'
+                       + '<button class="secondary">更新期限</button></form>')
+            action += (_form("permanent", ident, "member")
+                       + '<button class="secondary">改為永久</button></form>')
         display = "使用中" if active else ("已停用" if status == "revoked" else "已到期")
         member_rows.append(f"<tr><td>{_e(ident[:12])}</td><td>{_e(row.get('code','')[:12])}</td>"
                            f"<td>{display}</td><td>{_stamp(expiry, True)}</td><td>{action}</td></tr>")
@@ -300,11 +348,13 @@ th,td{{text-align:left;padding:10px 8px;border-bottom:1px solid #29445a}} a{{col
 <p>會員限制：{'已啟用' if enabled() else '尚未啟用（設定完成後開啟）'}　｜　開通碼單次使用、7 天內有效</p>
 {message}{new_code}
 <section><h2>產生開通碼</h2>{_form("issue")}
-<label>使用期限 <select name="days"><option value="0">永久（直到停用）</option>
-<option value="7">7 天</option><option value="30">30 天</option><option value="90">90 天</option><option value="365">365 天</option></select></label>
+<label>使用期限 <select name="days"><option value="fixed">指定日期與時間</option><option value="0">永久（直到停用）</option>
+<option value="7">開通後 7 天</option><option value="30">開通後 30 天</option><option value="90">開通後 90 天</option><option value="365">開通後 365 天</option></select></label>
+<label>指定到期時間（台灣） <input type="datetime-local" name="member_expires"></label>
+<p>選擇指定日期與時間時必須填寫到期時間。其他期限請留空；開通碼最晚在會員到期前失效。</p>
 <label>會員備註 <input name="label" maxlength="80" placeholder="例：會員 A"></label>
 <button>產生開通碼</button></form></section>
-<section><h2>開通碼紀錄</h2><div class="scroll"><table><thead><tr><th>代碼 ID</th><th>備註</th><th>狀態</th><th>兌換期限</th><th>操作</th></tr></thead><tbody>{''.join(code_rows) or '<tr><td colspan="5">尚無紀錄</td></tr>'}</tbody></table></div></section>
+<section><h2>開通碼紀錄</h2><div class="scroll"><table><thead><tr><th>代碼 ID</th><th>備註</th><th>狀態</th><th>兌換期限</th><th>會員使用期限</th><th>操作</th></tr></thead><tbody>{''.join(code_rows) or '<tr><td colspan="6">尚無紀錄</td></tr>'}</tbody></table></div></section>
 <section><h2>會員使用權</h2><div class="scroll"><table><thead><tr><th>會員 ID</th><th>開通碼 ID</th><th>狀態</th><th>到期日</th><th>操作</th></tr></thead><tbody>{''.join(member_rows) or '<tr><td colspan="5">尚無會員</td></tr>'}</tbody></table></div></section>
 <p>{pagination}</p><p>會員 ID 為不可直接還原的識別碼；不顯示 LINE 原始 ID。</p>
 </main></html>"""
@@ -337,8 +387,19 @@ async def admin_members_action(request: Request):
             return HTMLResponse("表單驗證失敗。", status_code=403, headers=_headers())
         store = _store(request)
         if get("action") == "issue":
-            code = await store.issue(int(get("days")), get("label"))
+            duration = get("days")
+            selected = get("member_expires")
+            if duration == "fixed":
+                code = await store.issue(0, get("label"), member_expires=parse_expiry(selected))
+            else:
+                if selected:
+                    raise ValueError("conflicting_duration")
+                code = await store.issue(int(duration), get("label"))
             return await _page(request, notice="開通碼已建立。", issued=code)
+        if get("action") in ("set_expiry", "permanent"):
+            expiry = parse_expiry(get("member_expires")) if get("action") == "set_expiry" else 0
+            ok = await store.set_expiry(get("id"), expiry)
+            return await _page(request, notice="會員期限已更新。" if ok else "未變更會員期限。")
         if get("action") == "revoke":
             ok = await store.revoke(get("kind"), get("id"))
             return await _page(request, notice="使用權已停用／開通碼已作廢。" if ok else "未變更紀錄。")
