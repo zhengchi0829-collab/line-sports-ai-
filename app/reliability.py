@@ -1604,20 +1604,33 @@ def empty_state_card(title: str, message: str, *, category: str = "賽事",
                            "paddingAll": "14px", "contents": actions}}}
 
 
-def notice(sport: str, snapshot: Snapshot) -> dict:
+def next_fixture_hint(games, team_name, now: datetime, after_date: date | None = None) -> str:
+    """Only show a known upcoming fixture, not an invented or already-started match."""
+    candidates = [g for g in games if g.state == "scheduled"
+                  and (g.start > now if g.time_known else g.start.date() > now.date())
+                  and (after_date is None or g.start.date() > after_date)]
+    if not candidates:
+        return ""
+    game = min(candidates, key=lambda g: g.start)
+    when = (game.start.strftime("%m/%d %H:%M") if game.time_known
+            else game.start.strftime("%m/%d") + " 時間待定")
+    return f"\n下一場已知賽事（台灣時間）：{when}｜{team_name(game.away)} VS {team_name(game.home)}"
+
+
+def notice(sport: str, snapshot: Snapshot, hint: str = "") -> dict:
     if sport.startswith("baseball"):
         name = BASEBALL_LEAGUE_LABELS.get(sport, "MLB")
         error = bool(snapshot.errors)
         msg = ("賽程資料來源暫時沒有回應，尚無法確認當前賽事。"
                if error else "當前無賽事紀錄，可稍後查詢。")
-        return empty_state_card(name, msg, category="賽事", error=error,
+        return empty_state_card(name, msg + hint, category="賽事", error=error,
                                 back="棒球", retry=name)
     name = (SOCCER_LEAGUE_LABELS.get(sport) or
             BASKETBALL_LEAGUE_LABELS.get(sport) or SPORTS.get(sport, "賽事"))
     error = bool(snapshot.errors)
     msg = ("賽程資料來源暫時沒有回應，尚無法確認當前賽事。"
            if error else "當前無賽事紀錄，可稍後查詢。")
-    return empty_state_card(name, msg, category="賽事", error=error,
+    return empty_state_card(name, msg + hint, category="賽事", error=error,
                             back=MENU, retry=name)
 
 
@@ -1706,7 +1719,8 @@ def fixture_cards(sport: str, snapshot: Snapshot, team_name, today=False, now=No
     now = now or datetime.now(TZ)
     games = select_games(snapshot.games, now, today, on_date=on_date)
     if not games:
-        return notice(sport if sport.startswith("soccer_") else ("basketball" if sport.startswith("basketball_") else ("baseball" if sport.startswith("baseball_") else sport)), snapshot)
+        hint = next_fixture_hint(snapshot.games, team_name, now, on_date or (now.date() if today else None))
+        return notice(sport, snapshot, hint)
     colors = {"soccer": "#0F766E", "soccer_epl": "#0F766E", "soccer_laliga": "#B91C1C", "soccer_bundesliga": "#C2410C", "soccer_seriea": "#0369A1", "soccer_ligue1": "#7C3AED", "soccer_ucl": "#334155", "basketball": "#C2410C", "basketball_ncaa": "#B45309",
               "basketball_nbl": "#0369A1", "basketball_tpbl": "#7C3AED", "baseball": "#4F46E5", "baseball_npb": "#B91C1C",
               "baseball_kbo": "#0369A1", "baseball_cpbl": "#047857", "baseball_milb": "#92400E"}
@@ -1907,6 +1921,7 @@ class Controller:
                 *(self.fixtures.get(key) for key in keys),
                 return_exceptions=True)
         options = []
+        known_games = []
         had_error = False
         warming = False
         for key, result in zip(keys, results):
@@ -1916,6 +1931,7 @@ class Controller:
             warming = warming or "refresh_pending" in result.errors
             had_error = had_error or any(error != "refresh_pending"
                                          for error in result.errors)
+            known_games.extend(result.games)
             for game in result.games:
                 if ((requested is not None and game.start.date() == requested) or
                     (requested is None and mode == FUTURE and game.start.date() > now.date())):
@@ -1942,6 +1958,8 @@ class Controller:
                 info = caption + " 沒有查到該日實際賽事。"
             if had_error:
                 info += "\n部分賽程資料來源未回應，無法確認賽程是否完整。"
+            if mode == TODAY:
+                info += next_fixture_hint(known_games, self.ui.team_zh, now, requested)
             return empty_state_card(caption, info, category="賽事",
                                     error=had_error, back=SPECIFIED if requested else MENU)
         return {"type": "flex", "altText": caption + ("｜部分聯賽仍在同步" if warming
