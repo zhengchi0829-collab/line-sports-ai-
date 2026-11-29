@@ -8,6 +8,21 @@ PASSWORD = "test-password-with-20-chars"
 
 
 class MembershipTests(unittest.IsolatedAsyncioTestCase):
+    def test_admin_form_origin(self):
+        from app.membership import _valid_admin_origin
+        expected = "https://line-sports-ai-bot.onrender.com"
+        self.assertTrue(_valid_admin_origin({"origin": expected}, expected))
+        for origin in ("null", "", None):
+            headers = {"sec-fetch-site": "same-origin"}
+            if origin is not None:
+                headers["origin"] = origin
+            self.assertTrue(_valid_admin_origin(headers, expected))
+        for site in ("cross-site", "same-site"):
+            self.assertFalse(_valid_admin_origin({"origin": expected, "sec-fetch-site": site}, expected))
+        self.assertFalse(_valid_admin_origin({"origin": "https://example.org", "sec-fetch-site": "same-origin"}, expected))
+        self.assertFalse(_valid_admin_origin({"origin": "null"}, expected))
+        self.assertFalse(_valid_admin_origin({}, expected))
+
     def test_admin_password_minimum_length(self):
         from app.membership import valid_admin_password
         self.assertFalse(valid_admin_password("a" * 11))
