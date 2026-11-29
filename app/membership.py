@@ -109,7 +109,7 @@ def admin_password():
 
 
 def valid_admin_password(password):
-    return len(password) >= 20
+    return len(password) >= 12
 
 
 def parse_code(raw):
