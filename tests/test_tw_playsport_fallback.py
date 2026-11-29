@@ -26,6 +26,36 @@ NOW = datetime(2026, 11, 16, 16, 59, tzinfo=TZ)
 
 
 class PlaySportTests(unittest.TestCase):
+    def test_nba_two_way_markets_and_large_total(self):
+        from scripts.tw_playsport_fallback import parse_public_table
+        # Synthetic structure only; never used as real market data.
+        sample = (HTML.replace("predictgame-table-soccer", "predictgame-table-basketball")
+                  .replace("摩爾多瓦", "Away Team").replace("法羅群島", "Home Team")
+                  .replace("大 2.5, 2.00", "大 220.5, 1.72")
+                  .replace("小 2.5, 1.48", "小 220.5, 1.73")
+                  .replace('<td class="td-bank-bet03"><strong', '<td class="td-bank-bet01">客-4.5, 1.72</td><td class="td-bank-bet03"><strong')
+                  .replace('<td class="td-bank-bet03">主 1.60', '<td class="td-bank-bet01">主+4.5, 1.73</td><td class="td-bank-bet03">主 1.60'))
+        game = parse_public_table(sample, NOW.date(), NOW, "NBA")["NBA"][0]
+        self.assertEqual((game["spread"], game["spread_home_price"], game["spread_away_price"]), (4.5, 1.73, 1.72))
+        self.assertEqual(game["total"], 220.5)
+        self.assertEqual((game["away_price"], game["home_price"]), (3.8, 1.6))
+        self.assertIsNone(game["draw_price"])
+        self.assertEqual(parse_public_table(HTML, NOW.date(), NOW, "NBA"), {})
+        self.assertEqual(parse_public_table(sample, NOW.date(), datetime(2026, 11, 16, 23, 30, tzinfo=TZ), "NBA"), {})
+        bad = sample.replace("主+4.5", "主+5.5")
+        self.assertIsNone(parse_public_table(bad, NOW.date(), NOW, "NBA")["NBA"][0]["spread"])
+
+    def test_new_sources_require_exact_league_provenance(self):
+        from app.odds import third_party_league_valid
+        from scripts.tw_playsport_fallback import public_source_url
+        record = {"source_url": public_source_url(NOW.date())}
+        day = NOW.date().isoformat()
+        self.assertTrue(third_party_league_valid(record, "足球", day))
+        self.assertFalse(third_party_league_valid(record, "NBA", day))
+        record["league_sources"] = {"NBA": public_source_url(NOW.date(), "NBA")}
+        self.assertTrue(third_party_league_valid(record, "NBA", day))
+        self.assertFalse(third_party_league_valid(record, "MLB", day))
+
     def test_other_leagues_are_not_mislabeled_as_laliga(self):
         for name, expected in (("巴西甲", "足球"), ("墨西甲", "足球"),
                                ("西甲", "西甲"), ("西班牙甲級", "西甲")):
