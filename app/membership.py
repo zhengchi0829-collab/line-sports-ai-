@@ -251,7 +251,7 @@ def _csrf():
 
 def _headers():
     return {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
-            "Referrer-Policy": "no-referrer",
+            "Referrer-Policy": "same-origin",
             "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"}
 
 
@@ -369,13 +369,31 @@ async def admin_members(request: Request, offset: int = 0):
     return await _page(request, offset=max(0, min(offset, 100000)))
 
 
+def _valid_admin_origin(headers, expected_origin):
+    """Accept a same-origin browser form even when its Origin is opaque.
+
+    Referrer-Policy: no-referrer on the old page can cause Origin: null.
+    Explicit cross-origin requests still fail, and the secret CSRF token
+    and administrator authentication are always required separately.
+    """
+    origin = headers.get("origin")
+    site = headers.get("sec-fetch-site", "").lower()
+    if site in ("cross-site", "same-site"):
+        return False
+    if origin == expected_origin:
+        return True
+    if origin not in (None, "", "null"):
+        return False
+    return site == "same-origin"
+
+
 @router.post("/admin/members", include_in_schema=False)
 async def admin_members_action(request: Request):
     if not _admin_ok(request):
         return _denied()
     expected_origin = os.getenv("MEMBER_ADMIN_ORIGIN", "https://line-sports-ai-bot.onrender.com").rstrip("/")
-    if request.headers.get("origin") != expected_origin:
-        return HTMLResponse("不允許的請求來源。", status_code=403, headers=_headers())
+    if not _valid_admin_origin(request.headers, expected_origin):
+        return HTMLResponse("不允許的請求來源。請從正式會員管理後台重新開啟頁面後再操作。", status_code=403, headers=_headers())
     if request.headers.get("content-type", "").split(";")[0] != "application/x-www-form-urlencoded":
         return HTMLResponse("不支援的表單格式。", status_code=400, headers=_headers())
     body = await request.body()
