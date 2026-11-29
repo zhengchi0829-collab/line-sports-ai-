@@ -20,6 +20,7 @@ from datetime import datetime, timedelta
 import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import Response
+from .membership import Membership, gate_reply, enabled as membership_enabled, router as membership_router
 from .team_logos import rendered_team_logo, _badge as fallback_team_badge
 from .schedule import latest_analysis_slot, platform_refresh_window, platform_day
 
@@ -895,6 +896,7 @@ async def lifespan(app):
 
 
 app = FastAPI(title="LINE Sports AI", version=VERSION, lifespan=lifespan)
+app.include_router(membership_router)
 
 
 @app.get("/team-logo")
@@ -923,6 +925,8 @@ async def feature_health():
     ctl = app.state.controller
     platform = ctl.odds.daily
     return {"version": VERSION, "bot_started_epoch": app.state.bot_started_epoch,
+            "membership": {"required": membership_enabled(),
+                           "storage_configured": ctl.odds.shared_redis is not None},
             "line_message_validation": app.state.line_validation,
             "platform_odds": {
                 "day": platform.get("day"),
@@ -1024,18 +1028,23 @@ async def process_event(event, app):
         sender = event.get("source") or {}
         user_id = (sender.get("userId") if isinstance(sender, dict)
                    and sender.get("type") == "user" else None)
-        messages = await asyncio.wait_for(
-            app.state.controller.reply(raw, user_id=user_id), timeout=18.0)
-        messages = holographic_messages(messages)
+        # Check membership for every real LINE message and postback, before
+        # any analysis or provider requests. The signed webhook establishes identity.
+        messages = await gate_reply(
+            Membership(app.state.controller.odds.shared_redis), raw, user_id)
+        if messages is None:
+            messages = await asyncio.wait_for(
+                app.state.controller.reply(raw, user_id=user_id), timeout=18.0)
+            messages = holographic_messages(messages)
         if not isinstance(messages, list) or not messages:
             raise ValueError("empty_messages")
     except asyncio.CancelledError:
         raise
     except TimeoutError:
-        log.warning("command_timeout raw=%s", str(raw)[:40])
+        log.warning("command_timeout route=%s", safe_route)
         messages = [{"type": "text", "text": fallback_text, "quickReply": quick_menu()}]
     except Exception as exc:
-        log.warning("command_error kind=%s raw=%s", type(exc).__name__, str(raw)[:40])
+        log.warning("command_error kind=%s route=%s", type(exc).__name__, safe_route)
         messages = [{"type": "text", "text": fallback_text, "quickReply": quick_menu()}]
 
     preparation_ms = int((time.monotonic() - started) * 1000)
