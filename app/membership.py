@@ -101,7 +101,8 @@ def digest(value):
 
 
 def enabled():
-    return os.getenv("MEMBER_ACTIVATION_REQUIRED", "").strip().lower() in ("1", "true", "yes")
+    # Membership is now required by default. Only an explicit emergency override disables it.
+    return os.getenv("MEMBER_ACTIVATION_REQUIRED", "1").strip().lower() not in ("0", "false", "no")
 
 
 def admin_password():
