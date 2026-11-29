@@ -1,7 +1,7 @@
 """Conservative public third-party Taiwan Sports Lottery odds reference.
 
 Data from 玩運彩 '運彩盤', *not* official real-time Taiwan Lottery quotes.
-Respect robots.txt, read only the public current-day football results table,
+Respect robots.txt, read only public current-day results tables,
 parse labeled teams/odds and retain provenance. Never bypass access controls.
 """
 import argparse
@@ -21,6 +21,11 @@ TZ = ZoneInfo("Asia/Taipei")
 ORIGIN = "https://www.playsport.cc"
 ROBOTS = ORIGIN + "/robots.txt"
 USER_AGENT = "line-sports-ai-public-odds-reference/1.0"
+PUBLIC_LEAGUES = {"足球": 4, "NBA": 3, "MLB": 1}
+
+def public_source_url(day, league="足球"):
+    return (ORIGIN + "/gamesData/result?allianceid=" + str(PUBLIC_LEAGUES[league])
+            + "&gametime=" + day.strftime("%Y%m%d"))
 
 
 class OddsSourceError(ValueError):
@@ -114,7 +119,7 @@ def market(cells, label):
     return None
 
 
-def total_market(cells, direction):
+def total_market(cells, direction, max_line=30):
     for cell in cells:
         if not any(x in cell["class"] for x in ("td-bank-bet02", "td-bank-bet04")):
             continue
@@ -125,7 +130,7 @@ def total_market(cells, direction):
         if found:
             line = float(found.group(1))
             price = numeric(found.group(2))
-            if 0 < line < 30 and price:
+            if 0 < line < max_line and price:
                 return line, price
     return None
 
@@ -146,7 +151,52 @@ def league_label(info):
     return "足球"
 
 
+def signed_market(cells, label):
+    """Accept only explicitly signed, paired two-way spreads."""
+    found = set()
+    for cell in cells:
+        if "td-bank-bet" not in cell["class"]:
+            continue
+        match = re.fullmatch(re.escape(label) + r"\s*([+-]\d{1,3}(?:\.\d{1,3})?)"
+                             r"\s*[,，/]\s*(\d{1,3}(?:\.\d{1,3})?)",
+                             cell["text"])
+        if match:
+            line, price = float(match.group(1)), numeric(match.group(2))
+            if price is not None:
+                found.add((line, price))
+    return next(iter(found)) if len(found) == 1 else None
+
+
+def two_way_spread(cells):
+    home, away = signed_market(cells, "主"), signed_market(cells, "客")
+    if home and away and abs(home[0] + away[0]) < 1e-8:
+        return home[0], home[1], away[1]
+    return None, None, None
+
+
+def exact_moneyline(cells, label):
+    values = set()
+    for cell in cells:
+        if "td-bank-bet" not in cell["class"]:
+            continue
+        match = re.fullmatch(re.escape(label) + r"\s*(\d{1,3}(?:\.\d{1,3})?)",
+                             cell["text"])
+        if match:
+            price = numeric(match.group(1))
+            if price is not None:
+                values.add(price)
+    return next(iter(values)) if len(values) == 1 else None
+
+
 def parse_football(html, today, cutoff=None):
+    return parse_public_table(html, today, cutoff, "足球")
+
+
+def parse_public_table(html, today, cutoff=None, source_league="足球"):
+    if source_league not in PUBLIC_LEAGUES:
+        return {}
+    if source_league != "足球" and "predictgame-table-soccer" in html:
+        return {}
     parser = TableRows()
     parser.feed(html)
     result = {}
@@ -178,14 +228,19 @@ def parse_football(html, today, cutoff=None):
         if max(len(away), len(home)) > 70:
             continue
         cells = [c for row in group for c in row["cells"]]
-        away_price = market(cells, "客")
-        home_price = market(cells, "主")
-        draw = market(cells, "和")
-        over, under = total_market(cells, "大"), total_market(cells, "小")
+        away_price = exact_moneyline(cells, "客")
+        home_price = exact_moneyline(cells, "主")
+        draw = exact_moneyline(cells, "和") if source_league == "足球" else None
+        if not (away_price and home_price):
+            away_price = home_price = draw = None
+        max_line = 400 if source_league == "NBA" else 30
+        over, under = total_market(cells, "大", max_line), total_market(cells, "小", max_line)
         total = over[0] if over and under and over[0] == under[0] else None
-        if not (away_price and home_price) and not total:
+        spread, spread_home, spread_away = (two_way_spread(cells)
+            if source_league != "足球" else (None, None, None))
+        if not (away_price and home_price) and not total and spread is None:
             continue
-        league = league_label(info)
+        league = league_label(info) if source_league == "足球" else source_league
         key = (league, start.isoformat(), away, home)
         if key in seen:
             continue
@@ -195,8 +250,8 @@ def parse_football(html, today, cutoff=None):
             "away": away, "home": home, "start": start.isoformat(),
             "away_price": away_price, "home_price": home_price,
             "draw_price": draw,
-            "spread": None, "spread_home_price": None,
-            "spread_away_price": None, "total": total,
+            "spread": spread, "spread_home_price": spread_home,
+            "spread_away_price": spread_away, "total": total,
             "over_price": over[1] if total else None,
             "under_price": under[1] if total else None,
         }
@@ -205,12 +260,15 @@ def parse_football(html, today, cutoff=None):
 
 
 def fetch_public_football(day, fetch=None):
-    url = (ORIGIN + "/gamesData/result?allianceid=4&gametime=" +
-           day.strftime("%Y%m%d"))
+    return fetch_public_league(day, "足球", fetch=fetch)
+
+
+def fetch_public_league(day, league, fetch=None):
+    url = public_source_url(day, league)
     def fetch_url(url):
         req = Request(url, headers={"User-Agent": USER_AGENT})
         with urlopen(req, timeout=16) as response:
-            if response.status != 200 or urlparse(response.url).hostname != "www.playsport.cc":
+            if response.status != 200 or response.url != url:
                 raise OddsSourceError("NON_SUCCESS_OR_REDIRECT")
             # Busy matchdays can exceed 1 MB. Keep a bounded read; robots
             # and HTTP access checks remain unchanged.
@@ -236,15 +294,27 @@ def refresh(output, status_path, now=None, fetch=None):
     status = {"day": day.isoformat(), "checked_at": now.isoformat(),
               "status": "failed", "source": "玩運彩第三方運彩盤"}
     try:
-        url, html = fetch_public_football(day, fetch=fetch)
-        leagues = parse_football(html, day, cutoff=now)
+        leagues, sources, checks = {}, {}, {}
+        for source_league in PUBLIC_LEAGUES:
+            try:
+                url, html = fetch_public_league(day, source_league, fetch=fetch)
+                rows = parse_public_table(html, day, cutoff=now, source_league=source_league)
+                checks[source_league] = {"status": "ok" if rows else "no_verified_upcoming_prices",
+                                         "count": sum(map(len, rows.values()))}
+                for name, events in rows.items():
+                    leagues[name] = events
+                    sources[name] = url
+            except OddsSourceError as exc:
+                checks[source_league] = {"status": "failed", "error": str(exc)}
+        status["source_checks"] = checks
         count = sum(map(len, leagues.values()))
         if not count:
             raise OddsSourceError("NO_VERIFIABLE_UPCOMING_PRICES")
         snapshot = {
             "day": day.isoformat(),
             "captured_at": now.isoformat(),
-            "source_url": url,
+            "source_url": public_source_url(day),
+            "league_sources": sources,
             "capture_method": "third_party_playsport",
             "source_note": ("Third-party published Taiwan Sports Lottery reference odds. "
                             "NOT verified with Taiwan Sports Lottery's live website. "
