@@ -8,6 +8,12 @@ PASSWORD = "test-password-with-20-chars"
 
 
 class MembershipTests(unittest.IsolatedAsyncioTestCase):
+    def test_admin_password_minimum_length(self):
+        from app.membership import valid_admin_password
+        self.assertFalse(valid_admin_password("a" * 11))
+        self.assertTrue(valid_admin_password("a" * 12))
+        self.assertTrue(valid_admin_password("a" * 20))
+
     def test_code_format_is_strict(self):
         self.assertEqual(parse_code("開通 " + VALID_CODE.lower()), VALID_CODE)
         self.assertEqual(parse_code(VALID_CODE), VALID_CODE)
