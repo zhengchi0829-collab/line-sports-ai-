@@ -15,6 +15,47 @@ class MembershipTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(parse_code("HZ-123"))
         self.assertEqual(len(digest(VALID_CODE)), 64)
 
+    def test_exact_expiry_uses_taiwan_timezone(self):
+        from datetime import datetime, timezone
+        from app.membership import parse_expiry
+        expected = int(datetime(2027, 1, 15, 12, 30, tzinfo=timezone.utc).timestamp())
+        self.assertEqual(parse_expiry("2027-01-15T20:30", now=expected-60), expected)
+        for invalid in ("2027-01-15", "2027-01-15T20:30+08:00", "2027-01-15T25:30"):
+            with self.assertRaises(ValueError):
+                parse_expiry(invalid, now=expected-60)
+        with self.assertRaises(ValueError):
+            parse_expiry("2027-01-15T20:30", now=expected)
+
+    async def test_fixed_expiry_is_not_extended_by_late_redemption(self):
+        from app.membership import CODE_TTL, ISSUE, CLAIM
+        redis = AsyncMock()
+        redis.eval.return_value = 1
+        store = Membership(redis)
+        now = 1800000000
+        with patch("app.membership.time.time", return_value=now):
+            await store.issue(0, "Fixed", member_expires=now+3600)
+            args = redis.eval.await_args.args
+            self.assertEqual(args[0], ISSUE)
+            self.assertEqual(args[5], now+3600)
+            self.assertEqual(args[-1], now+3600)
+            with self.assertRaises(ValueError):
+                await store.issue(0, member_expires=now)
+            with self.assertRaises(ValueError):
+                await store.issue(7, member_expires=now+3600)
+        self.assertIn("member_expiry = fixed", CLAIM)
+        self.assertIn("fixed <= now", CLAIM)
+
+    async def test_admin_expiry_update(self):
+        redis = AsyncMock()
+        redis.eval.return_value = 1
+        store = Membership(redis)
+        ident = digest("member")
+        with patch("app.membership.time.time", return_value=1800000000):
+            self.assertTrue(await store.set_expiry(ident, 1800003600))
+            self.assertTrue(await store.set_expiry(ident, 0))
+            self.assertFalse(await store.set_expiry(ident, 1799999999))
+            self.assertFalse(await store.set_expiry("invalid", 0))
+
     async def test_disabled_does_not_affect_existing_users(self):
         with patch.dict(os.environ, {"MEMBER_ACTIVATION_REQUIRED": "0"}):
             store = AsyncMock()
