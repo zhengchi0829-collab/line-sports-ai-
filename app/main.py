@@ -472,6 +472,126 @@ REFRESH_KEYS = (
 )
 
 
+async def manual_platform_gap_refresh(gateway, now):
+    """One explicitly authorized free-quota recovery on 2026-11-29 only."""
+    from .odds import KEYS, theodds_normalize, parse_time, number
+    day = now.astimezone(TZ).date().isoformat()
+    if day != "2026-11-29":
+        return
+    async with gateway.daily_lock:
+        if gateway.shared_redis is None:
+            log.warning("platform_gap_recovery status=shared_cache_required day=%s", day)
+            return
+        await gateway.restore_shared_daily()
+        old = gateway.daily if gateway.daily.get("day") == day else {}
+        leagues = dict(old.get("leagues") or {})
+        key = (os.getenv("ODDS_API_KEY") or os.getenv("THE_ODDS_API_KEY") or "").strip()
+        if not key:
+            log.warning("platform_gap_recovery status=missing_key day=%s", day)
+            return
+        headers = {"x-api-key": key}
+        def rank(row):
+            def paired(a, b):
+                return number(row.get(a)) is not None and number(row.get(a)) > 1 and number(row.get(b)) is not None and number(row.get(b)) > 1
+            return (int(paired("home_price", "away_price")) +
+                    int(number(row.get("spread")) is not None and paired("spread_home_price", "spread_away_price")) +
+                    int(number(row.get("total")) is not None and paired("over_price", "under_price")),
+                    str(row.get("updated") or ""))
+        def upcoming(row):
+            start = parse_time(row.get("start"))
+            return start is not None and start > now
+        try:
+            catalog = await gateway.client.get("https://api.the-odds-api.com/v4/sports/",
+                                               headers=headers, timeout=6)
+            catalog.raise_for_status()
+            balance = catalog.headers.get("x-requests-remaining", "")
+            if not balance.isdecimal():
+                log.warning("platform_gap_recovery status=quota_unknown day=%s", day)
+                return
+            remaining = int(balance)
+            data = catalog.json()
+            if not isinstance(data, list):
+                return
+            active = {row.get("key") for row in data if isinstance(row, dict) and row.get("active")}
+            priority = ("NBA", "MLB", "英超", "西甲", "德甲", "義甲", "法甲", "歐冠", "NCAA")
+            targets = []
+            for label in priority:
+                if KEYS.get(label) not in active:
+                    continue
+                current = [row for row in leagues.get(label, []) if isinstance(row, dict) and upcoming(row)]
+                if not current or any(rank(row)[0] < 3 for row in current):
+                    targets.append(label)
+            # All three markets in one region cost at most three credits per league.
+            # Preserve three credits and limit this user-authorized run to 24 credits.
+            budget = min(24, max(0, remaining - 3))
+            targets = targets[:budget // 3]
+            if not targets:
+                log.info("platform_gap_recovery status=no_targets_or_budget day=%s remaining=%s", day, remaining)
+                return
+            marker = "line-sports-ai:manual-gap-recovery:" + day
+            reserved = await asyncio.wait_for(gateway.shared_redis.set(
+                marker, "attempted", ex=172800, nx=True), timeout=1.7)
+            if not reserved:
+                log.info("platform_gap_recovery status=already_attempted day=%s", day)
+                return
+            pending = {**old, "day": day, "state": old.get("state", "attempted"),
+                       "leagues": leagues, "manual_recovery": {"status": "attempted",
+                       "planned_credits": len(targets) * 3, "targets": targets,
+                       "remaining_before": remaining}}
+            if not gateway._save_daily(pending) or not await gateway.save_shared_daily(pending):
+                log.error("platform_gap_recovery status=storage_unavailable day=%s", day)
+                return
+            results = {}
+            before = remaining
+            for label in targets:
+                if remaining < 6:
+                    break
+                try:
+                    response = await gateway.client.get(
+                        f"https://api.the-odds-api.com/v4/sports/{KEYS[label]}/odds",
+                        headers=headers, params={"regions": "us", "markets": "h2h,spreads,totals",
+                                                 "oddsFormat": "decimal"}, timeout=8)
+                    raw = response.headers.get("x-requests-remaining", "")
+                    if raw.isdecimal():
+                        remaining = int(raw)
+                    else:
+                        results[label] = {"status": "quota_unknown"}
+                        break
+                    if response.status_code != 200:
+                        results[label] = {"status": "http_" + str(response.status_code)}
+                        if response.status_code in (401, 403, 429):
+                            break
+                        continue
+                    rows = [row for row in theodds_normalize(response.json())
+                            if row.get("home") and row.get("away") and upcoming(row)]
+                    combined = {}
+                    for row in list(leagues.get(label, [])) + rows:
+                        if not isinstance(row, dict):
+                            continue
+                        identity = (row.get("home"), row.get("away"), row.get("start"))
+                        if identity not in combined or rank(row) > rank(combined[identity]):
+                            combined[identity] = row
+                    if rows:
+                        leagues[label] = sorted(combined.values(), key=lambda row: str(row.get("start") or ""))
+                    results[label] = {"status": "ok" if rows else "no_events",
+                                      "events": len(rows), "full_markets": sum(rank(row)[0] == 3 for row in rows)}
+                except (httpx.HTTPError, ValueError, TypeError, KeyError) as exc:
+                    results[label] = {"status": type(exc).__name__}
+                    # Unknown consumption: stop instead of risking another debit.
+                    break
+            summary = {"status": "completed", "planned_credits": len(targets) * 3,
+                       "remaining_before": before, "remaining_after_last_known": remaining,
+                       "results": results}
+            record = {**old, "day": day, "state": "ready" if any(leagues.values()) else old.get("state", "no_events"),
+                      "leagues": leagues, "remaining": remaining, "manual_recovery": summary}
+            saved = gateway._save_daily(record)
+            if saved:
+                saved = await gateway.save_shared_daily(record)
+            log.info("platform_gap_recovery day=%s saved=%s summary=%s", day, saved, summary)
+        except Exception as exc:
+            log.error("platform_gap_recovery day=%s status=error kind=%s", day, type(exc).__name__)
+
+
 async def continuous_refresh(app):
     """Schedule data refresh independently from the every-minute health pulse."""
     await asyncio.sleep(10)
@@ -507,6 +627,11 @@ async def continuous_refresh(app):
                     await app.state.controller.odds.refresh_platform_daily()
                 else:
                     log.info("platform_manual_recovery already_saved day=%s", manual_day)
+            # Explicit one-time recovery authorized by the owner on Nov 29.
+            if (now.date().isoformat() == "2026-11-29"
+                    and app.state.platform_scheduled_attempt_day != "gap:2026-11-29"):
+                app.state.platform_scheduled_attempt_day = "gap:2026-11-29"
+                await manual_platform_gap_refresh(app.state.controller.odds, now)
             if time.monotonic() - last_webhook_check >= 600:
                 last_webhook_check = time.monotonic()
                 await verify_line_webhook(app)
@@ -806,6 +931,7 @@ async def feature_health():
                                      if isinstance(v, list)),
                 "shared_cache_enabled": ctl.odds.shared_redis is not None,
                 "storage_error": bool(platform.get("storage_error")),
+                "manual_recovery": platform.get("manual_recovery"),
                 "attempted_leagues": len(platform.get("attempted_leagues", [])),
                 "deferred_leagues": len(platform.get("deferred_leagues", [])),
                 "schedule_taipei": "00:30",
