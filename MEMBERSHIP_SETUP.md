@@ -2,7 +2,7 @@
 
 部署後預設不限制原有會員；先確認管理後台及儲存服務可用，再啟用會員限制。
 
-1. Render > LINE 機器人服務 > Environment，新增 `MEMBER_ADMIN_PASSWORD`（至少 20 字元，請自行生成強隨機密碼）。
+1. Render > LINE 機器人服務 > Environment，新增 `MEMBER_ADMIN_PASSWORD`（至少 12 字元，請自行生成強隨機密碼）。
 2. 確認 `PLATFORM_ODDS_REDIS_URL` 連線可用。會員資料與開通碼雜湊保存在獨立 Redis 命名空間。
 3. 進入 https://line-sports-ai-bot.onrender.com/admin/members，以 admin 和設定的管理員密碼登入；產生開通碼並妥善私下保存。
 4. 設定 `MEMBER_ACTIVATION_REQUIRED=1`，確認正式部署，使用兩個 LINE 帳號測試未開通、首次開通、代碼重複兌換及停用。
