@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, patch
 
 import httpx
 from fastapi import FastAPI
+from fastapi.responses import HTMLResponse
 from app import admin_portal as portal
 from app import membership as members
 
@@ -111,6 +112,21 @@ class AdminPortalTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.login("new-owner","new-strong-password-456")).status_code, 303)
         request = types.SimpleNamespace(cookies={portal.COOKIE:old_token}, app=self.app)
         self.assertIsNone(await portal.session(request))
+
+    async def test_direct_approval_requires_admin_session_and_csrf(self):
+        ident = members.digest("pending-user")
+        data = {"action":"approve_permanent", "id":ident}
+        with patch.object(members.Membership, "approve_pending", AsyncMock(return_value=True)) as approve, patch.object(members, "_page", AsyncMock(return_value=HTMLResponse('ok'))):
+            denied = await self.client.post("/admin/members", data=data, headers=HEADERS)
+            self.assertEqual(denied.status_code, 303)
+            approve.assert_not_awaited()
+            self.assertEqual((await self.login()).status_code, 303)
+            denied = await self.client.post("/admin/members", data={**data,"csrf":"bad"}, headers=HEADERS)
+            self.assertEqual(denied.status_code, 403)
+            approve.assert_not_awaited()
+            accepted = await self.client.post("/admin/members", data={**data,"csrf":self.csrf()}, headers=HEADERS)
+            self.assertEqual(accepted.status_code, 200)
+            approve.assert_awaited_once_with(ident, 0, "")
 
     async def test_rate_limit(self):
         self.redis.attempts = 20
