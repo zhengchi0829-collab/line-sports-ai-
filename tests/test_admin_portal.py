@@ -167,6 +167,19 @@ class AdminPortalTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(set(parser.links).issubset(parser.ids))
         self.assertTrue({"approve","approve_permanent","issue","logout","credentials","export","revoke","set_expiry","permanent"}.issubset(parser.actions))
 
+    async def test_eight_character_admin_password(self):
+        with patch.dict(os.environ, {"MEMBER_ADMIN_PASSWORD":"Ab7!xQ2z"}):
+            self.assertEqual((await self.login(password="Ab7!xQ2z")).status_code, 303)
+            denied = await self.client.post("/admin/members", data={
+                "action":"credentials", "csrf":self.csrf(), "current_password":"Ab7!xQ2z",
+                "username":"admin", "new_password":"Ab7!xQ2"}, headers=HEADERS)
+            self.assertNotIn(portal.PREFIX+"credentials", self.redis.hashes)
+            response = await self.client.post("/admin/members", data={
+                "action":"credentials", "csrf":self.csrf(), "current_password":"Ab7!xQ2z",
+                "username":"admin", "new_password":"Z9!rT4qs"}, headers=HEADERS)
+            self.assertEqual(response.status_code, 303)
+            self.assertEqual((await self.login(password="Z9!rT4qs")).status_code, 303)
+
     async def test_rate_limit(self):
         self.redis.attempts = 20
         response = await self.login()

@@ -25,7 +25,9 @@ class MembershipTests(unittest.IsolatedAsyncioTestCase):
 
     def test_admin_password_minimum_length(self):
         from app.membership import valid_admin_password
-        self.assertFalse(valid_admin_password("a" * 11))
+        self.assertFalse(valid_admin_password("a" * 7))
+        self.assertTrue(valid_admin_password("a" * 8))
+        self.assertTrue(valid_admin_password("a" * 11))
         self.assertTrue(valid_admin_password("a" * 12))
         self.assertTrue(valid_admin_password("a" * 20))
 
