@@ -15,7 +15,8 @@ from urllib.parse import parse_qs
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
+from . import admin_portal as portal
 
 PREFIX = "line-sports-ai:members:v1:"
 TZ = ZoneInfo("Asia/Taipei")
@@ -51,7 +52,7 @@ elseif days > 0 then
 end
 redis.call('HSET', KEYS[1], 'status', 'used', 'used_at', now, 'member', ARGV[2])
 redis.call('HSET', KEYS[2], 'status', 'active', 'activated', now,
-    'expires', member_expiry, 'code', ARGV[3])
+    'expires', member_expiry, 'code', ARGV[3], 'label', redis.call('HGET', KEYS[1], 'label') or '')
 redis.call('ZADD', KEYS[3], now, ARGV[2])
 redis.call('ZADD', KEYS[4], now, ARGV[3])
 redis.call('DEL', KEYS[5])
@@ -190,6 +191,34 @@ class Membership:
         return bool(await self._call("eval", SET_EXPIRY, 1,
                                     PREFIX + "member:" + ident, expires, now))
 
+    async def record_use(self, user_id):
+        try:
+            key = PREFIX + "member:" + digest(user_id)
+            script = """
+if redis.call('HGET',KEYS[1],'status') ~= 'active' then return 0 end
+local expiry=tonumber(redis.call('HGET',KEYS[1],'expires') or '0')
+if expiry ~= 0 and expiry <= tonumber(ARGV[1]) then return 0 end
+redis.call('HINCRBY',KEYS[1],'uses',1)
+redis.call('HSET',KEYS[1],'last_used',ARGV[1])
+return 1
+"""
+            await asyncio.wait_for(self.redis.eval(script, 1, key, int(time.time())), timeout=.4)
+        except Exception:
+            pass
+
+    async def restore(self, ident):
+        if not DIGEST.fullmatch(ident):
+            return False
+        script = """
+local state=redis.call('HGET',KEYS[1],'status')
+if state ~= 'revoked' then return 0 end
+local expiry=tonumber(redis.call('HGET',KEYS[1],'expires') or '0')
+if expiry ~= 0 and expiry <= tonumber(ARGV[1]) then return 0 end
+redis.call('HSET',KEYS[1],'status','active')
+return 1
+"""
+        return bool(await self._call("eval", script, 1, PREFIX+"member:"+ident, int(time.time())))
+
     async def list_recent(self, kind, limit=100, offset=0):
         if kind not in ("code", "member"):
             raise ValueError("invalid_kind")
@@ -223,6 +252,8 @@ async def gate_reply(store, raw, user_id):
                 return _text("開通嘗試次數過多，請 5 分鐘後再試。")
             return _text("開通碼無效、已使用或已過期，請向管理員索取新開通碼。")
         if await store.is_active(user_id):
+            if isinstance(store, Membership):
+                await store.record_use(user_id)
             return None
         return _text(LOCKED)
     except Exception:
@@ -230,37 +261,12 @@ async def gate_reply(store, raw, user_id):
         return _text(UNAVAILABLE)
 
 
-def _admin_ok(request):
-    password = admin_password()
-    if not valid_admin_password(password):
-        return False
-    try:
-        auth = request.headers.get("authorization", "")
-        if not auth.startswith("Basic ") or len(auth) > 4096:
-            return False
-        value = base64.b64decode(auth[6:], validate=True).decode("utf-8")
-        username, supplied = value.split(":", 1)
-        return username == "admin" and hmac.compare_digest(supplied.encode(), password.encode())
-    except (ValueError, UnicodeError):
-        return False
-
-
-def _csrf():
-    return hmac.new(admin_password().encode(), b"line-sports-members-admin-v1", hashlib.sha256).hexdigest()
-
-
 def _headers():
-    return {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
-            "Referrer-Policy": "same-origin",
-            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"}
+    return portal.headers()
 
 
 def _denied():
-    headers = _headers()
-    if not valid_admin_password(admin_password()):
-        return HTMLResponse("會員管理後台尚未設定管理員密碼。", status_code=503, headers=headers)
-    headers["WWW-Authenticate"] = 'Basic realm="LINE membership admin", charset="UTF-8"'
-    return HTMLResponse("請登入會員管理後台。", status_code=401, headers=headers)
+    return RedirectResponse("/admin/login", status_code=303, headers=_headers())
 
 
 def _store(request):
@@ -281,28 +287,57 @@ def _stamp(raw, permanent=False):
         return "—"
 
 
-def _form(action, ident="", kind=""):
+def _form(request, action, ident="", kind=""):
     return ('<form method="post" action="/admin/members" class="inline">'
-            f'<input type="hidden" name="csrf" value="{_csrf()}">'
+            f'<input type="hidden" name="csrf" value="{portal.csrf(request)}">'
             f'<input type="hidden" name="action" value="{_e(action)}">'
             f'<input type="hidden" name="kind" value="{_e(kind)}">'
             f'<input type="hidden" name="id" value="{_e(ident)}">')
     
 
-async def _page(request, notice="", issued="", offset=0):
+def _issued_fallback(issued):
+    codes = [issued] if isinstance(issued, str) else issued
+    return HTMLResponse('<!doctype html><html lang="zh-Hant"><meta charset="utf-8">'
+        '<h1>已產生開通碼</h1><p>後台列表暫時無法讀取。請先私下保存以下開通碼，勿重新送出表單。</p>'
+        + "".join("<p><code>"+_e(code)+"</code></p>" for code in codes)
+        + '<a href="/admin/members">返回後台</a></html>', headers=_headers())
+
+
+async def _page(request, notice="", issued="", offset=0, q=""):
     store = _store(request)
     try:
         codes, members = await asyncio.gather(store.list_recent("code", offset=offset),
                                                store.list_recent("member", offset=offset))
     except Exception:
-        return HTMLResponse("會員儲存服務無法使用；未授予任何新權限。", status_code=503, headers=_headers())
+        return _issued_fallback(issued) if issued else HTMLResponse("會員儲存服務無法使用。", status_code=503, headers=_headers())
     now = int(time.time())
+    try:
+        all_members = await store.list_recent("member", limit=1000)
+        all_codes = await store.list_recent("code", limit=1000)
+        total = int(await store._call("zcard", PREFIX+"members"))
+        code_total = int(await store._call("zcard", PREFIX+"codes"))
+        audits = await portal.audit_rows(request)
+        account = await portal.session(request)
+    except Exception:
+        return _issued_fallback(issued) if issued else HTMLResponse("會員管理資料暫時無法讀取。", status_code=503, headers=_headers())
+    labels = {ident: row.get("label", "") for ident, row in all_codes}
+    def matches(ident, row):
+        haystack = " ".join((ident, row.get("label",""), labels.get(row.get("code",""),""), row.get("code","")))
+        return not q or q.casefold() in haystack.casefold()
+    if q:
+        codes = [(i,r) for i,r in all_codes if matches(i,r)][:100]
+        members = [(i,r) for i,r in all_members if matches(i,r)][:100]
+    active_count = sum(r.get("status")=="active" and (not int(r.get("expires","0")) or int(r["expires"])>now) for _,r in all_members)
+    expiring_count = sum(r.get("status")=="active" and now<int(r.get("expires","0"))<=now+7*86400 for _,r in all_members)
+    expired_count = sum(r.get("status")=="active" and 0<int(r.get("expires","0"))<=now for _,r in all_members)
+    suffix = "（最近1000筆）" if total>1000 else ""
+    audit_html = "".join(f"<tr><td>{_stamp(a.get('time'))}</td><td>{_e(a.get('action'))}</td><td>{_e(a.get('target'))}</td></tr>" for a in audits)
     code_rows = []
     for ident, row in codes:
         status = row.get("status", "")
         expired = status == "issued" and int(row.get("expires", "0")) <= now
         display = "已過期" if expired else {"issued": "未使用", "used": "已開通", "revoked": "已作廢"}.get(status, "未知")
-        action = (_form("revoke", ident, "code") + '<button class="secondary">作廢</button></form>'
+        action = (_form(request, "revoke", ident, "code") + '<button class="secondary">作廢</button></form>'
                   if status == "issued" and not expired else "")
         fixed = int(row.get("member_expires", "0"))
         days = int(row.get("days", "0"))
@@ -314,18 +349,23 @@ async def _page(request, notice="", issued="", offset=0):
         status = row.get("status", "")
         expiry = int(row.get("expires", "0"))
         active = status == "active" and (expiry == 0 or expiry > now)
-        action = (_form("revoke", ident, "member") + '<button class="secondary">停用</button></form>'
+        action = (_form(request, "revoke", ident, "member") + '<button class="secondary">停用</button></form>'
                   if active else "")
         if status == "active":
-            action += (_form("set_expiry", ident, "member")
+            action += (_form(request, "set_expiry", ident, "member")
                        + '<label>新到期時間 <input type="datetime-local" name="member_expires" required></label>'
                        + '<button class="secondary">更新期限</button></form>')
-            action += (_form("permanent", ident, "member")
+            action += (_form(request, "permanent", ident, "member")
                        + '<button class="secondary">改為永久</button></form>')
+        if status == "revoked" and (not expiry or expiry > now):
+            action += _form(request, "restore", ident, "member") + '<button class="secondary">恢復權限</button></form>'
         display = "使用中" if active else ("已停用" if status == "revoked" else "已到期")
-        member_rows.append(f"<tr><td>{_e(ident[:12])}</td><td>{_e(row.get('code','')[:12])}</td>"
-                           f"<td>{display}</td><td>{_stamp(expiry, True)}</td><td>{action}</td></tr>")
-    new_code = (f'<div class="notice">開通碼（僅此顯示一次）：<p><code>{_e(issued)}</code></p>'
+        label = row.get("label") or labels.get(row.get("code",""), "")
+        member_rows.append(f"<tr><td>{_e(label or '未命名')}<small>{_e(ident[:12])}</small></td><td>{_e(row.get('code','')[:12])}</td>"
+                           f"<td>{display}</td><td>{_stamp(expiry, True)}</td><td>{_stamp(row.get('last_used'))}<small>{_e(row.get('uses','0'))} 次</small></td><td>{action}</td></tr>")
+    issued_codes = [issued] if isinstance(issued, str) else issued
+    new_code = ('<div class="notice">開通碼（僅此顯示一次）：' +
+                "".join(f"<p><code>{_e(code)}</code></p>" for code in issued_codes) +
                 '請複製後私下交給會員。不要重新整理此頁。</div>' if issued else "")
     message = f'<div class="notice">{_e(notice)}</div>' if notice else ""
     pagination = (f'<a href="/admin/members?offset={max(0, offset-100)}">上一頁</a>　' if offset else "")
@@ -336,7 +376,7 @@ async def _page(request, notice="", issued="", offset=0):
 <title>Hz｜會員管理</title>
 <style>
 *{{box-sizing:border-box}} body{{font:16px system-ui,sans-serif;background:#07111e;color:#e5eef9;margin:0}}
-main{{max-width:1050px;margin:auto;padding:24px}} h1{{margin:0 0 12px;color:#7de5f7}} h2{{font-size:19px}}
+main{{max-width:1320px;margin:auto;padding:24px}} h1{{margin:0 0 12px;color:#7de5f7}} h2{{font-size:19px}}
 section{{background:#102033;border:1px solid #274258;border-radius:12px;padding:20px;margin:18px 0}}
 input,select,button{{font:inherit;padding:10px;border-radius:7px;border:1px solid #42617c}}
 input,select{{color:#e5eef9;background:#07111e}} button{{background:#17b9d0;color:#07111e;font-weight:bold;cursor:pointer}}
@@ -345,28 +385,53 @@ input,select{{color:#e5eef9;background:#07111e}} button{{background:#17b9d0;colo
 code{{font-size:18px;user-select:all}} table{{width:100%;border-collapse:collapse;font-size:14px}}
 th,td{{text-align:left;padding:10px 8px;border-bottom:1px solid #29445a}} a{{color:#7de5f7}}
 .scroll{{overflow-x:auto}} label{{display:inline-block;margin:8px 8px 8px 0}}
-</style><main><h1>Hz 體育 AI｜會員管理</h1>
+.top{{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}}
+.stats{{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px}}
+.stat{{padding:17px;background:#102033;border:1px solid #274258;border-radius:12px;color:#a4bdd0}}
+.stat strong{{display:block;font-size:28px;color:#7de5f7;margin-top:7px}}
+nav{{display:flex;flex-wrap:wrap;gap:15px;padding:12px 0}} small{{display:block;color:#8ba7bd;margin-top:4px}} 
+@media(max-width:600px){{main{{padding:14px}} section{{padding:14px}} input,select{{max-width:100%}}}}
+</style><main><div class="top"><h1>Hz 體育 AI｜營運控制中心</h1>
+<div>管理員：{_e(account["username"] if account else "")}　{_form(request, "logout")}<button class="secondary">登出</button></form></div></div>
+<nav><a href="#members">會員管理</a><a href="#codes">開通碼</a><a href="#audit">操作紀錄</a><a href="#settings">帳號設定</a><a href="#backup">資料備份</a><a href="/health/features" target="_blank" rel="noopener noreferrer">系統健康檢查</a></nav>
+<div class="stats"><div class="stat">會員總數<strong>{total}</strong></div>
+<div class="stat">使用中{suffix}<strong>{active_count}</strong></div>
+<div class="stat">7天內到期{suffix}<strong>{expiring_count}</strong></div>
+<div class="stat">已到期{suffix}<strong>{expired_count}</strong></div>
+<div class="stat">開通碼總數<strong>{code_total}</strong></div></div>
+<section><h2>會員搜尋</h2><form method="get" action="/admin/members"><input name="q" value="{_e(q)}" maxlength="80" placeholder="名稱、備註或 ID"><button>搜尋</button>　<a href="/admin/members">清除</a></form><small>搜尋最近1000筆會員與開通碼，最多顯示100筆結果。</small></section>
 <p>會員限制：{'已啟用' if enabled() else '尚未啟用（設定完成後開啟）'}　｜　開通碼單次使用、7 天內有效</p>
 {message}{new_code}
-<section><h2>產生開通碼</h2>{_form("issue")}
+<section><h2>產生開通碼</h2>{_form(request, "issue")}
 <label>使用期限 <select name="days"><option value="fixed">指定日期與時間</option><option value="0">永久（直到停用）</option>
 <option value="7">開通後 7 天</option><option value="30">開通後 30 天</option><option value="90">開通後 90 天</option><option value="365">開通後 365 天</option></select></label>
 <label>指定到期時間（台灣） <input type="datetime-local" name="member_expires"></label>
 <p>選擇指定日期與時間時必須填寫到期時間。其他期限請留空；開通碼最晚在會員到期前失效。</p>
 <label>會員備註 <input name="label" maxlength="80" placeholder="例：會員 A"></label>
-<button>產生開通碼</button></form></section>
-<section><h2>開通碼紀錄</h2><div class="scroll"><table><thead><tr><th>代碼 ID</th><th>備註</th><th>狀態</th><th>兌換期限</th><th>會員使用期限</th><th>操作</th></tr></thead><tbody>{''.join(code_rows) or '<tr><td colspan="6">尚無紀錄</td></tr>'}</tbody></table></div></section>
-<section><h2>會員使用權</h2><div class="scroll"><table><thead><tr><th>會員 ID</th><th>開通碼 ID</th><th>狀態</th><th>到期日</th><th>操作</th></tr></thead><tbody>{''.join(member_rows) or '<tr><td colspan="5">尚無會員</td></tr>'}</tbody></table></div></section>
-<p>{pagination}</p><p>會員 ID 為不可直接還原的識別碼；不顯示 LINE 原始 ID。</p>
+<label>數量 <input type="number" name="count" value="1" min="1" max="10" style="width:90px"></label><button>產生開通碼</button></form></section>
+<section id="codes"><h2>開通碼紀錄</h2><div class="scroll"><table><thead><tr><th>代碼 ID</th><th>備註</th><th>狀態</th><th>兌換期限</th><th>會員使用期限</th><th>操作</th></tr></thead><tbody>{''.join(code_rows) or '<tr><td colspan="6">尚無紀錄</td></tr>'}</tbody></table></div></section>
+<section id="members"><h2>會員使用權</h2><div class="scroll"><table><thead><tr><th>會員備註 / ID</th><th>開通碼 ID</th><th>狀態</th><th>到期日</th><th>最近使用 / 次數</th><th>操作</th></tr></thead><tbody>{''.join(member_rows) or '<tr><td colspan="6">尚無會員</td></tr>'}</tbody></table></div></section>
+<p>{pagination if not q else ""}</p>
+<section id="audit"><h2>最近操作紀錄</h2><div class="scroll"><table><tr><th>時間</th><th>操作</th><th>目標</th></tr>{audit_html or '<tr><td colspan="3">尚無紀錄</td></tr>'}</table></div></section>
+<section id="settings"><h2>管理員帳號設定</h2>{_form(request, "credentials")}
+<label>目前密碼 <input name="current_password" type="password" autocomplete="current-password" required maxlength="256"></label>
+<label>新帳號 <input name="username" value="{_e(account['username'] if account else '')}" required minlength="3" maxlength="40"></label>
+<label>新密碼 <input name="new_password" type="password" autocomplete="new-password" required minlength="12" maxlength="256"></label>
+<button>儲存並重新登入</button></form><small>帳號限英數及 . _ - ，密碼至少12字元。</small></section>
+<section id="backup"><h2>資料備份</h2>{_form(request, "export")}<button>匯出會員紀錄 JSON</button></form><small>僅匯出會員與開通碼雜湊及狀態，不含登入密碼或可兌換的明碼。請私下保存。</small></section>
+<p>會員 ID 為不可直接還原的識別碼；不顯示 LINE 原始 ID。</p>
 </main></html>"""
     return HTMLResponse(html, headers=_headers())
 
 
 @router.get("/admin/members", include_in_schema=False)
-async def admin_members(request: Request, offset: int = 0):
-    if not _admin_ok(request):
-        return _denied()
-    return await _page(request, offset=max(0, min(offset, 100000)))
+async def admin_members(request: Request, offset: int = 0, q: str = ""):
+    try:
+        if not await portal.session(request):
+            return _denied()
+    except Exception:
+        return portal.login_page("會員儲存服務暫時無法使用。", 503)
+    return await _page(request, offset=max(0, min(offset, 100000)), q=q.strip()[:80])
 
 
 def _valid_admin_origin(headers, expected_origin):
@@ -389,7 +454,11 @@ def _valid_admin_origin(headers, expected_origin):
 
 @router.post("/admin/members", include_in_schema=False)
 async def admin_members_action(request: Request):
-    if not _admin_ok(request):
+    try:
+        account = await portal.session(request)
+    except Exception:
+        return portal.login_page("會員儲存服務暫時無法使用。", 503)
+    if not account:
         return _denied()
     expected_origin = os.getenv("MEMBER_ADMIN_ORIGIN", "https://line-sports-ai-bot.onrender.com").rstrip("/")
     if not _valid_admin_origin(request.headers, expected_origin):
@@ -402,28 +471,106 @@ async def admin_members_action(request: Request):
     try:
         form = parse_qs(body.decode("utf-8"), max_num_fields=10)
         get = lambda key: form.get(key, [""])[0]
-        if not hmac.compare_digest(get("csrf").encode(), _csrf().encode()):
+        if not hmac.compare_digest(get("csrf").encode(), portal.csrf(request).encode()):
             return HTMLResponse("表單驗證失敗。", status_code=403, headers=_headers())
         store = _store(request)
+        if get("action") == "logout":
+            await portal.audit(request, "登出")
+            return await portal.logout(request)
+        if get("action") == "credentials":
+            if not await portal.change_credentials(request, account, get("current_password"), get("username"), get("new_password")):
+                return await _page(request, notice="帳號格式或目前密碼不正確，未修改設定。")
+            await portal.audit(request, "更新管理員帳號密碼")
+            return await portal.logout(request)
+        if get("action") == "export":
+            members_total = int(await store._call("zcard", PREFIX+"members"))
+            codes_total = int(await store._call("zcard", PREFIX+"codes"))
+            if max(members_total, codes_total)>10000:
+                return await _page(request, notice="超過單次匯出上限10000筆，請使用資料庫備份。")
+            data = {}
+            for kind,total in (("member",members_total),("code",codes_total)):
+                rows=[]
+                for off in range(0,total,200):
+                    rows.extend(await store.list_recent(kind,limit=200,offset=off))
+                if len(rows)!=total:
+                    return await _page(request, notice="匯出期間資料有變動，請重試。")
+                data[kind+"s"] = dict(rows)
+            await portal.audit(request, "匯出會員紀錄")
+            return JSONResponse({"format":"hz-members-v1","exported_at":int(time.time()),**data},
+                                headers={**_headers(),"Content-Disposition":'attachment; filename="hz-members-backup.json"'})
+        if get("action") == "restore":
+            ok = await store.restore(get("id"))
+            if ok:
+                await portal.audit(request, "恢復會員", get("id")[:12])
+            return await _page(request, notice="已恢復使用權。" if ok else "無法恢復已到期會員，請重新開通。")
         if get("action") == "issue":
             duration = get("days")
             selected = get("member_expires")
-            if duration == "fixed":
-                code = await store.issue(0, get("label"), member_expires=parse_expiry(selected))
-            else:
-                if selected:
-                    raise ValueError("conflicting_duration")
-                code = await store.issue(int(duration), get("label"))
-            return await _page(request, notice="開通碼已建立。", issued=code)
+            count = int(get("count") or "1")
+            if not 1 <= count <= 10:
+                raise ValueError("invalid_count")
+            fixed = parse_expiry(selected) if duration == "fixed" else 0
+            if duration != "fixed" and selected:
+                raise ValueError("conflicting_duration")
+            days = 0 if duration == "fixed" else int(duration)
+            if not 0 <= days <= 3650:
+                raise ValueError("invalid_duration")
+            issued = []
+            for i in range(count):
+                try:
+                    issued.append(await store.issue(days, get("label"), member_expires=fixed))
+                except Exception:
+                    break
+            if issued:
+                await portal.audit(request, "產生開通碼 "+str(len(issued))+" 組")
+            return await _page(request, notice=f"已建立 {len(issued)} / {count} 組開通碼。", issued=issued)
         if get("action") in ("set_expiry", "permanent"):
             expiry = parse_expiry(get("member_expires")) if get("action") == "set_expiry" else 0
             ok = await store.set_expiry(get("id"), expiry)
+            if ok:
+                await portal.audit(request, "更新會員期限", get("id")[:12])
             return await _page(request, notice="會員期限已更新。" if ok else "未變更會員期限。")
         if get("action") == "revoke":
             ok = await store.revoke(get("kind"), get("id"))
+            if ok:
+                await portal.audit(request, "停用會員／作廢開通碼", get("id")[:12])
             return await _page(request, notice="使用權已停用／開通碼已作廢。" if ok else "未變更紀錄。")
         return HTMLResponse("未知操作。", status_code=400, headers=_headers())
     except ValueError:
         return HTMLResponse("表單資料不正確。", status_code=400, headers=_headers())
     except Exception:
         return HTMLResponse("會員管理操作未能確認完成，請重新登入查核。", status_code=503, headers=_headers())
+
+
+@router.get("/admin/login", include_in_schema=False)
+async def admin_login_page(request: Request):
+    try:
+        if await portal.session(request):
+            return RedirectResponse("/admin/members", status_code=303, headers=_headers())
+    except Exception:
+        return portal.login_page("會員儲存服務暫時無法使用。", 503)
+    return portal.login_page()
+
+
+@router.post("/admin/login", include_in_schema=False)
+async def admin_login(request: Request):
+    expected = os.getenv("MEMBER_ADMIN_ORIGIN", "https://line-sports-ai-bot.onrender.com").rstrip("/")
+    if not _valid_admin_origin(request.headers, expected):
+        return portal.login_page("請從正式登入頁重新操作。", 403)
+    if request.headers.get("content-type", "").split(";")[0] != "application/x-www-form-urlencoded":
+        return portal.login_page("表單格式不正確。", 400)
+    body = await request.body()
+    if len(body)>4096:
+        return portal.login_page("表單過大。", 413)
+    try:
+        form = parse_qs(body.decode("utf-8"), max_num_fields=4)
+        if not await portal.allow_login_attempt(request):
+            return portal.login_page("登入嘗試過多，請5分鐘後再試。", 429)
+        account = await portal.credentials(request)
+        if not await portal.verify(account, form.get("username",[""])[0], form.get("password",[""])[0]):
+            return portal.login_page("帳號或密碼不正確。", 401)
+        response = await portal.start_session(request, account)
+        await portal.audit(request, "管理員登入")
+        return response
+    except Exception:
+        return portal.login_page("登入服務暫時無法使用。", 503)

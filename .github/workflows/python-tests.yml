@@ -8,6 +8,12 @@ on:
       - "tests/**"
       - "requirements.txt"
       - ".github/workflows/python-tests.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "tests/**"
+      - ".github/workflows/python-tests.yml"
   workflow_dispatch:
 
 permissions:
