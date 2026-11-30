@@ -549,6 +549,47 @@ button:active{{transform:scale(.98)}}.secondary{{box-shadow:none;border-color:#3
 input:focus,select:focus{{box-shadow:0 0 14px #26cce328}}
 @media(max-width:620px){{body::after{{animation:none}}body::before{{animation-duration:27s}}.stat::after{{animation-duration:8s}}#pending::after{{animation:none}}nav a:hover,nav a:focus-visible{{transform:none}}.top{{padding-top:3px}}}}
 @media(prefers-reduced-motion:reduce){{body::before,body::after,.sidebar::after,.brand-mark,.top::after,section::before,.stat::before,.stat::after,#pending::after{{animation:none!important}}*{{transition:none!important}}nav a:hover,.stat:hover,button:hover,button:active{{transform:none}}}}
+
+/* Red / blue neon: chromatic lighting, no changes to membership behavior. */
+body{{background-color:#070914;background-image:radial-gradient(ellipse at 96% 0%,#fa174520,transparent 46%),radial-gradient(ellipse at 20% 85%,#145bff27,transparent 54%),linear-gradient(#416dff0c 1px,transparent 1px),linear-gradient(90deg,#416dff0c 1px,transparent 1px)}}
+body::before{{background:radial-gradient(ellipse at 20% 30%,#175eff40,transparent 36%),radial-gradient(ellipse at 80% 65%,#ff174738,transparent 38%),radial-gradient(ellipse at 78% 8%,#2355ff20,transparent 32%);animation-duration:14s}}
+body::after{{background:repeating-linear-gradient(0deg,transparent 0px,transparent 79px,#4c70ff12 80px,#ff315512 81px)}}
+.sidebar{{background:linear-gradient(165deg,#101a39f7,#080a19fa 55%,#1b0c22f8);border-right-color:#385aff88;box-shadow:5px 0 35px #235dff23,12px 0 40px #0005}}
+.sidebar::after{{width:2px;background:linear-gradient(180deg,transparent 2%,#285bff 16%,#8facff 23%,transparent 38%,#ff245a 61%,#ff8c9e 69%,transparent 86%);background-size:100% 200%}}
+.brand{{border-bottom-color:#593969}}
+.brand-mark{{color:#e9f0ff;text-shadow:-3px 0 11px #376dff,3px 0 12px #ff275b,0 0 28px #2e59ff88}}
+.brand strong{{color:#dce7ff}}.brand small,.nav-label{{color:#91a6d1}}
+nav a .nav-icon{{color:#88abff;text-shadow:0 0 12px #4275ff9c}}
+nav a:hover,nav a:focus-visible{{background:linear-gradient(100deg,#18356fbc,#43152b9c);border-color:#526fffbb;color:#fff;box-shadow:inset 3px 0 #4d79ff,0 0 17px #3765ff38,0 0 13px #ff315522}}
+nav a::after{{background:linear-gradient(115deg,transparent 18%,#4a79ff44 42%,#ff426640 58%,transparent 78%)}}
+.top{{border-bottom-color:#4a427488}}
+.top::after{{height:3px;background:linear-gradient(90deg,transparent,#3975ff,#a6baff,#ff3155,transparent)}}
+.eyebrow{{color:#9db8ff;letter-spacing:.24em}}
+h1{{text-shadow:-2px 0 22px #3466ff44,2px 0 20px #ff204633}}
+.account{{background:#101529;border-color:#424a7c}}
+section,.stat{{background:linear-gradient(135deg,#111d38ef,#0b1022f5 65%,#231027e8);border-color:#39466d;box-shadow:0 10px 30px #0007,0 0 16px #3d66ff13}}
+section::before,.stat::before{{background:linear-gradient(90deg,#3977ff,transparent 23%,#578aff 37%,#ff3155 58%,transparent 80%,#ff5277);background-size:200% 100%}}
+section h2{{color:#e5eaff}}
+section h2::before{{background:linear-gradient(180deg,#467fff,#ff3155);box-shadow:0 0 10px #3264ffaa,0 0 10px #ff315566}}
+section:hover,section:target{{border-color:#577eff;box-shadow:0 0 0 1px #5176ff33,0 0 25px #3266ff24,0 0 20px #ff315516}}
+.stat strong{{color:#a8c3ff;text-shadow:0 0 17px #4279ff88}}
+.stat:nth-child(odd){{border-color:#6c344e}}
+.stat:nth-child(odd) strong{{color:#ff9eb0;text-shadow:0 0 17px #ff31557c}}
+.stat:first-child{{border-color:#a13b58}}.stat:first-child strong{{color:#ff8fa7}}
+.stat:hover{{border-color:#7496ff;box-shadow:0 8px 25px #0006,0 0 23px #3d70ff40}}
+.stat:nth-child(odd):hover{{border-color:#ff557c;box-shadow:0 8px 25px #0006,0 0 23px #ff315540}}
+.stat::after{{background:linear-gradient(110deg,transparent 28%,#5585ff0e 40%,#b3c8ff28 49%,#5585ff0e 58%,transparent 72%)}}
+.stat:nth-child(odd)::after{{background:linear-gradient(110deg,transparent 28%,#ff45660e 40%,#ffb3c328 49%,#ff45660e 58%,transparent 72%)}}
+#pending::after{{background:linear-gradient(105deg,transparent 40%,#ff41661c 49%,#4276ff12 53%,transparent 62%)}}
+input,select{{background:#0b1022;border-color:#414d79}}
+input:focus,select:focus{{outline-color:#80a5ff;box-shadow:0 0 15px #3968ff48}}
+button{{color:#fff;background:linear-gradient(115deg,#2048c9,#355de9 48%,#992c77 100%);border-color:#6788ff9c;box-shadow:0 0 13px #3467ff49,inset 0 1px #b5c5ff88}}
+button:hover{{box-shadow:0 0 20px #4275ff75,0 0 15px #ff315535}}
+.secondary{{color:#e3eaff;background:linear-gradient(130deg,#182748,#281728);border-color:#515b88;box-shadow:none}}
+.secondary:hover{{box-shadow:0 0 15px #ff315542}}
+.notice{{background:linear-gradient(110deg,#172a54,#301529);border-color:#6a79bf}}
+th{{background:#141e37;color:#a6bfff}}th,td{{border-bottom-color:#303b5d}}tbody tr:hover{{background:#4773ff12}}
+a,details summary{{color:#a1bdff}}
 </style><div class="shell"><aside class="sidebar"><div class="brand"><div class="brand-mark">Hz</div><strong>SPORTS AI</strong><small>ADMIN CONTROL</small></div>
 <div class="nav-label">CONTROL PANEL</div><nav aria-label="管理功能">
 <a href="#overview"><span class="nav-icon" aria-hidden="true">▦</span>總覽</a>
