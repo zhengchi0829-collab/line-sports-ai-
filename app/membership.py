@@ -24,7 +24,7 @@ CODE = re.compile(r"^HZ-[A-F0-9]{32}$")
 DIGEST = re.compile(r"^[a-f0-9]{64}$")
 CODE_TTL = 7 * 86400
 router = APIRouter()
-LOCKED = "🔒 尚未開通會員使用權\n請向管理員索取開通碼，並在此聊天室輸入「開通 HZ-...」。開通後即可使用全部功能。"
+LOCKED = "🔒 尚未開通會員使用權\n請聯繫管理員開通，或輸入開通碼「開通 HZ-...」。"
 UNAVAILABLE = "會員驗證系統暫時無法連線，請稍後再試。"
 CLAIM = """
 local attempts = redis.call('INCR', KEYS[5])
@@ -56,7 +56,35 @@ redis.call('HSET', KEYS[2], 'status', 'active', 'activated', now,
 redis.call('ZADD', KEYS[3], now, ARGV[2])
 redis.call('ZADD', KEYS[4], now, ARGV[3])
 redis.call('DEL', KEYS[5])
+redis.call('ZREM', KEYS[6], ARGV[2])
 return 'ok'
+"""
+REGISTER_PENDING = """
+local status=redis.call('HGET',KEYS[1],'status')
+if status and status ~= 'pending' then return 0 end
+local fresh=0
+if not status then
+    redis.call('HSET',KEYS[1],'status','pending','first_seen',ARGV[1],'expires',0)
+    fresh=1
+end
+redis.call('HSET',KEYS[1],'last_seen',ARGV[1])
+redis.call('ZADD',KEYS[2],ARGV[1],ARGV[2])
+redis.call('ZADD',KEYS[3],ARGV[1],ARGV[2])
+return fresh
+"""
+APPROVE_PENDING = """
+if redis.call('HGET',KEYS[1],'status') ~= 'pending' then return 0 end
+local expires=tonumber(ARGV[2])
+if expires ~= 0 and expires <= tonumber(ARGV[1]) then return 0 end
+redis.call('HSET',KEYS[1],'status','active','activated',ARGV[1],'expires',expires,'code','','label',ARGV[4])
+redis.call('ZADD',KEYS[2],ARGV[1],ARGV[3])
+redis.call('ZREM',KEYS[3],ARGV[3])
+return 1
+"""
+SET_DISPLAY_NAME = """
+if redis.call('EXISTS',KEYS[1]) ~= 1 then return 0 end
+redis.call('HSET',KEYS[1],'display_name',ARGV[1])
+return 1
 """
 ISSUE = """
 if redis.call('EXISTS', KEYS[1]) ~= 0 then return 0 end
@@ -170,11 +198,47 @@ class Membership:
         if not user_id or not CODE.fullmatch(code):
             return "invalid"
         user, ident = digest(user_id), digest(code)
-        result = await self._call("eval", CLAIM, 5, PREFIX + "code:" + ident,
+        result = await self._call("eval", CLAIM, 6, PREFIX + "code:" + ident,
                                   PREFIX + "member:" + user, PREFIX + "members",
-                                  PREFIX + "codes", PREFIX + "attempt:" + user,
+                                  PREFIX + "codes", PREFIX + "attempt:" + user, PREFIX + "pending",
                                   int(time.time()), user, ident)
         return _decode(result)
+
+    async def register_pending(self, user_id, profile_loader=None):
+        if not user_id:
+            return
+        ident = digest(user_id)
+        new = await self._call("eval", REGISTER_PENDING, 3, PREFIX+"member:"+ident,
+                               PREFIX+"members", PREFIX+"pending", int(time.time()), ident)
+        if new == 1 and profile_loader is not None:
+            try:
+                name = await asyncio.wait_for(profile_loader(user_id), timeout=1.5)
+                if isinstance(name, str) and name.strip():
+                    await self._call("eval", SET_DISPLAY_NAME, 1, PREFIX+"member:"+ident, name.strip()[:80])
+            except Exception:
+                # Registration already succeeded, so a profile error cannot block it.
+                pass
+
+    async def approve_pending(self, ident, expires, label=""):
+        now = int(time.time())
+        if not DIGEST.fullmatch(ident) or not isinstance(expires, int):
+            return False
+        if expires != 0 and not now < expires <= now + 3650 * 86400:
+            return False
+        return bool(await self._call("eval", APPROVE_PENDING, 3, PREFIX+"member:"+ident,
+                                     PREFIX+"members", PREFIX+"pending", now, expires, ident,
+                                     str(label).strip()[:80]))
+
+    async def list_pending(self, limit=100, offset=0):
+        ids = await self._call("zrevrange", PREFIX+"pending", offset, offset+limit-1)
+        if not ids:
+            return []
+        pipe = self.redis.pipeline(transaction=False)
+        for ident in ids:
+            pipe.hgetall(PREFIX+"member:"+_decode(ident))
+        rows = await asyncio.wait_for(pipe.execute(), timeout=3)
+        return [(_decode(ident), row) for ident, raw in zip(ids, rows)
+                if (row := _mapping(raw)).get("status") == "pending"]
 
     async def revoke(self, kind, ident):
         if kind not in ("code", "member") or not DIGEST.fullmatch(ident):
@@ -232,7 +296,7 @@ return 1
         return [(_decode(ident), _mapping(row)) for ident, row in zip(ids, rows) if row]
 
 
-async def gate_reply(store, raw, user_id):
+async def gate_reply(store, raw, user_id, profile_loader=None):
     """Return a locked/activation response, or None to allow the controller."""
     if not enabled():
         return None
@@ -250,12 +314,16 @@ async def gate_reply(store, raw, user_id):
                 return _text("✅ 你目前已開通使用權，無須再次輸入開通碼。")
             if result == "limited":
                 return _text("開通嘗試次數過多，請 5 分鐘後再試。")
+            if isinstance(store, Membership):
+                await store.register_pending(user_id, profile_loader)
             return _text("開通碼無效、已使用或已過期，請向管理員索取新開通碼。")
         if await store.is_active(user_id):
             if isinstance(store, Membership):
                 await store.record_use(user_id)
             return None
-        return _text(LOCKED)
+        if isinstance(store, Membership):
+            await store.register_pending(user_id, profile_loader)
+        return _text(LOCKED + "\n申請識別碼：" + digest(user_id)[:12].upper() + "\n若首次使用，系統會登記會員識別碼與可取得的 LINE 顯示名稱，供管理員審核。")
     except Exception:
         # Storage failures never grant access or expose raw codes/user IDs.
         return _text(UNAVAILABLE)
@@ -315,6 +383,8 @@ async def _page(request, notice="", issued="", offset=0, q=""):
         all_members = await store.list_recent("member", limit=1000)
         all_codes = await store.list_recent("code", limit=1000)
         total = int(await store._call("zcard", PREFIX+"members"))
+        pending_total = int(await store._call("zcard", PREFIX+"pending"))
+        pending_rows = await store.list_pending(limit=1000 if q else 100, offset=0 if q else offset)
         code_total = int(await store._call("zcard", PREFIX+"codes"))
         audits = await portal.audit_rows(request)
         account = await portal.session(request)
@@ -322,11 +392,12 @@ async def _page(request, notice="", issued="", offset=0, q=""):
         return _issued_fallback(issued) if issued else HTMLResponse("會員管理資料暫時無法讀取。", status_code=503, headers=_headers())
     labels = {ident: row.get("label", "") for ident, row in all_codes}
     def matches(ident, row):
-        haystack = " ".join((ident, row.get("label",""), labels.get(row.get("code",""),""), row.get("code","")))
+        haystack = " ".join((ident, row.get("label",""), row.get("display_name",""), labels.get(row.get("code",""),""), row.get("code","")))
         return not q or q.casefold() in haystack.casefold()
     if q:
         codes = [(i,r) for i,r in all_codes if matches(i,r)][:100]
         members = [(i,r) for i,r in all_members if matches(i,r)][:100]
+        pending_rows = [(i,r) for i,r in pending_rows if matches(i,r)][:100]
     active_count = sum(r.get("status")=="active" and (not int(r.get("expires","0")) or int(r["expires"])>now) for _,r in all_members)
     expiring_count = sum(r.get("status")=="active" and now<int(r.get("expires","0"))<=now+7*86400 for _,r in all_members)
     expired_count = sum(r.get("status")=="active" and 0<int(r.get("expires","0"))<=now for _,r in all_members)
@@ -344,8 +415,20 @@ async def _page(request, notice="", issued="", offset=0, q=""):
         duration = _stamp(fixed) if fixed else (f"開通後 {days} 天" if days else "永久")
         code_rows.append(f"<tr><td>{_e(ident[:12])}</td><td>{_e(row.get('label',''))}</td>"
                          f"<td>{display}</td><td>{_stamp(row.get('expires'))}</td><td>{duration}</td><td>{action}</td></tr>")
+    pending_html = []
+    for ident, row in pending_rows:
+        action = (_form(request, "approve", ident, "member")
+                  + '<label>到期時間（台灣） <input type="datetime-local" name="member_expires" required></label>'
+                  + '<label>備註 <input name="label" maxlength="80" placeholder="選填"></label>'
+                  + '<button>直接開通</button></form>')
+        action += (_form(request, "approve_permanent", ident, "member")
+                   + '<button class="secondary">永久開通</button></form>')
+        pending_html.append(f"<tr><td>{_e(row.get('display_name') or '未取得名稱')}<small>{_e(ident[:12].upper())}</small></td>"
+                            f"<td>{_stamp(row.get('first_seen'))}</td><td>{_stamp(row.get('last_seen'))}</td><td>{action}</td></tr>")
     member_rows = []
     for ident, row in members:
+        if row.get("status") == "pending":
+            continue
         status = row.get("status", "")
         expiry = int(row.get("expires", "0"))
         active = status == "active" and (expiry == 0 or expiry > now)
@@ -360,8 +443,8 @@ async def _page(request, notice="", issued="", offset=0, q=""):
         if status == "revoked" and (not expiry or expiry > now):
             action += _form(request, "restore", ident, "member") + '<button class="secondary">恢復權限</button></form>'
         display = "使用中" if active else ("已停用" if status == "revoked" else "已到期")
-        label = row.get("label") or labels.get(row.get("code",""), "")
-        member_rows.append(f"<tr><td>{_e(label or '未命名')}<small>{_e(ident[:12])}</small></td><td>{_e(row.get('code','')[:12])}</td>"
+        label = row.get("label") or labels.get(row.get("code",""), "") or row.get("display_name","")
+        member_rows.append(f"<tr><td>{_e(label or '未命名')}<small>{_e(ident[:12])}</small></td><td>{_e(row.get('code','')[:12] or "直接開通")}</td>"
                            f"<td>{display}</td><td>{_stamp(expiry, True)}</td><td>{_stamp(row.get('last_used'))}<small>{_e(row.get('uses','0'))} 次</small></td><td>{action}</td></tr>")
     issued_codes = [issued] if isinstance(issued, str) else issued
     new_code = ('<div class="notice">開通碼（僅此顯示一次）：' +
@@ -369,7 +452,7 @@ async def _page(request, notice="", issued="", offset=0, q=""):
                 '請複製後私下交給會員。不要重新整理此頁。</div>' if issued else "")
     message = f'<div class="notice">{_e(notice)}</div>' if notice else ""
     pagination = (f'<a href="/admin/members?offset={max(0, offset-100)}">上一頁</a>　' if offset else "")
-    if len(codes) == 100 or len(members) == 100:
+    if len(codes) == 100 or len(members) == 100 or len(pending_rows) == 100:
         pagination += f'<a href="/admin/members?offset={offset+100}">下一頁</a>'
     html = f"""<!doctype html><html lang="zh-Hant"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -393,8 +476,8 @@ nav{{display:flex;flex-wrap:wrap;gap:15px;padding:12px 0}} small{{display:block;
 @media(max-width:600px){{main{{padding:14px}} section{{padding:14px}} input,select{{max-width:100%}}}}
 </style><main><div class="top"><h1>Hz 體育 AI｜營運控制中心</h1>
 <div>管理員：{_e(account["username"] if account else "")}　{_form(request, "logout")}<button class="secondary">登出</button></form></div></div>
-<nav><a href="#members">會員管理</a><a href="#codes">開通碼</a><a href="#audit">操作紀錄</a><a href="#settings">帳號設定</a><a href="#backup">資料備份</a><a href="/health/features" target="_blank" rel="noopener noreferrer">系統健康檢查</a></nav>
-<div class="stats"><div class="stat">會員總數<strong>{total}</strong></div>
+<nav><a href="#pending">待開通會員</a><a href="#members">會員管理</a><a href="#codes">開通碼</a><a href="#audit">操作紀錄</a><a href="#settings">帳號設定</a><a href="#backup">資料備份</a><a href="/health/features" target="_blank" rel="noopener noreferrer">系統健康檢查</a></nav>
+<div class="stats"><div class="stat">待開通<strong>{pending_total}</strong></div><div class="stat">已登記總數<strong>{total}</strong></div>
 <div class="stat">使用中{suffix}<strong>{active_count}</strong></div>
 <div class="stat">7天內到期{suffix}<strong>{expiring_count}</strong></div>
 <div class="stat">已到期{suffix}<strong>{expired_count}</strong></div>
@@ -402,6 +485,8 @@ nav{{display:flex;flex-wrap:wrap;gap:15px;padding:12px 0}} small{{display:block;
 <section><h2>會員搜尋</h2><form method="get" action="/admin/members"><input name="q" value="{_e(q)}" maxlength="80" placeholder="名稱、備註或 ID"><button>搜尋</button>　<a href="/admin/members">清除</a></form><small>搜尋最近1000筆會員與開通碼，最多顯示100筆結果。</small></section>
 <p>會員限制：{'已啟用' if enabled() else '尚未啟用（設定完成後開啟）'}　｜　開通碼單次使用、7 天內有效</p>
 {message}{new_code}
+<section id="pending"><h2>待開通會員（{pending_total}）</h2><p>加入好友或在 LINE 聊天室操作後，未開通的使用者會出現在此。重新整理即可查看最新申請。</p>
+<div class="scroll"><table><thead><tr><th>LINE 名稱 / 申請識別碼</th><th>首次申請</th><th>最近操作</th><th>開通權限</th></tr></thead><tbody>{''.join(pending_html) or '<tr><td colspan="4">目前沒有待開通會員</td></tr>'}</tbody></table></div></section>
 <section><h2>產生開通碼</h2>{_form(request, "issue")}
 <label>使用期限 <select name="days"><option value="fixed">指定日期與時間</option><option value="0">永久（直到停用）</option>
 <option value="7">開通後 7 天</option><option value="30">開通後 30 天</option><option value="90">開通後 90 天</option><option value="365">開通後 365 天</option></select></label>
@@ -498,6 +583,12 @@ async def admin_members_action(request: Request):
             await portal.audit(request, "匯出會員紀錄")
             return JSONResponse({"format":"hz-members-v1","exported_at":int(time.time()),**data},
                                 headers={**_headers(),"Content-Disposition":'attachment; filename="hz-members-backup.json"'})
+        if get("action") in ("approve", "approve_permanent"):
+            expiry = parse_expiry(get("member_expires")) if get("action") == "approve" else 0
+            ok = await store.approve_pending(get("id"), expiry, get("label"))
+            if ok:
+                await portal.audit(request, "直接開通會員", get("id")[:12])
+            return await _page(request, notice="會員已開通，下次操作即可使用。" if ok else "無法開通：會員已處理或申請不存在。")
         if get("action") == "restore":
             ok = await store.restore(get("id"))
             if ok:
