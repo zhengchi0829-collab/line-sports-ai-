@@ -504,6 +504,51 @@ details summary{{cursor:pointer;color:#9fe6f4;font-weight:700;padding:7px 0}}det
 @media(max-width:850px){{.shell{{grid-template-columns:185px minmax(0,1fr)}}.sidebar{{padding:20px 9px}}main{{padding:22px 16px}}nav a{{padding:12px 7px;font-size:13px}}.brand strong{{font-size:11px}}}}
 @media(max-width:620px){{.shell{{grid-template-columns:76px minmax(0,1fr)}}.sidebar{{padding:16px 5px}}.brand{{padding:0 4px 15px;text-align:center}}.brand-mark{{font-size:26px}}.brand strong,.brand small,.nav-label,.side-note{{display:none}}nav a{{flex-direction:column;gap:5px;text-align:center;font-size:10px;line-height:1.2;padding:10px 2px}}.nav-icon{{font-size:18px}}main{{padding:16px 10px}}section{{padding:13px}}.stats{{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}}.stat{{padding:12px}}.stat strong{{font-size:25px}}.top{{gap:10px}}.account{{font-size:12px}}h1{{font-size:20px}}th,td{{padding:9px 7px}}}}
 @media(prefers-reduced-motion:reduce){{html{{scroll-behavior:auto}}.stat::after{{animation:none}}*{{transition:none!important}}}}
+
+/* Neon command center — decorative layers never intercept interaction. */
+body{{isolation:isolate}}
+body::before,body::after{{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1}}
+body::before{{inset:-15%;background:radial-gradient(ellipse at 22% 32%,#00d9ff25,transparent 35%),radial-gradient(ellipse at 74% 66%,#4e46ff27,transparent 38%),radial-gradient(ellipse at 82% 8%,#00ffba12,transparent 32%);animation:aurora-drift 19s ease-in-out infinite alternate;will-change:transform}}
+body::after{{background:repeating-linear-gradient(0deg,transparent 0px,transparent 79px,#73dfff0b 80px,#73dfff0b 81px);animation:grid-drift 14s linear infinite}}
+@keyframes aurora-drift{{from{{transform:translate3d(-3%,2%,0) scale(1)}}to{{transform:translate3d(5%,-4%,0) scale(1.09)}}}}
+@keyframes grid-drift{{from{{transform:translateY(-81px)}}to{{transform:translateY(0)}}}}
+.sidebar{{z-index:2;isolation:isolate;border-right-color:#36dfff55;box-shadow:5px 0 34px #00d9ff0d,12px 0 40px #0005}}
+.sidebar::after{{content:"";position:absolute;right:0;top:0;bottom:0;width:2px;background:linear-gradient(180deg,transparent 4%,#40dfff 20%,#b2faff 24%,transparent 39%);background-size:100% 200%;animation:rail-flow 6s linear infinite;pointer-events:none}}
+@keyframes rail-flow{{from{{background-position:0 100%}}to{{background-position:0 -100%}}}}
+.brand-mark{{display:inline-block;position:relative;text-shadow:0 0 8px #4ef2ffbb,0 0 30px #14a6ff88;animation:brand-breathe 4.5s ease-in-out infinite}}
+@keyframes brand-breathe{{0%,100%{{opacity:.87}}50%{{opacity:1}}}}
+nav a{{position:relative;overflow:hidden;isolation:isolate;transition:transform .18s,background .2s,border-color .2s,color .2s,box-shadow .2s}}
+nav a::after{{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 18%,#77e9ff25 50%,transparent 78%);transform:translateX(-125%);transition:transform .55s}}
+nav a:hover,nav a:focus-visible{{transform:translateX(3px);box-shadow:inset 3px 0 #59e7ff,0 0 14px #00cfff1c}}
+nav a:hover::after,nav a:focus-visible::after{{transform:translateX(125%)}}
+nav a:active{{transform:translateX(1px)}}
+.top{{position:relative;padding:18px 0 24px;border-bottom:1px solid #2a8ba64d}}
+.top::after{{content:"";position:absolute;left:0;bottom:-1px;width:34%;height:2px;background:linear-gradient(90deg,transparent,#6eefff,transparent);animation:header-scan 5s ease-in-out infinite alternate;pointer-events:none}}
+@keyframes header-scan{{from{{transform:translateX(0)}}to{{transform:translateX(194%)}}}}
+h1{{text-shadow:0 0 28px #44ddff22}}
+section,.stat{{border-color:#2b566c;background:linear-gradient(135deg,#142e45ef,#091627f0);box-shadow:0 10px 30px #0005,0 0 16px #11d0ff0b}}
+section::before,.stat::before{{height:2px;background:linear-gradient(90deg,#26dbff8f,transparent 25%,#5fe6ffb5 52%,transparent 80%,#7d77ff8c);background-size:200% 100%;animation:edge-stream 9s linear infinite}}
+@keyframes edge-stream{{from{{background-position:0 0}}to{{background-position:200% 0}}}}
+section{{transition:border-color .25s,box-shadow .25s}}
+section:hover{{border-color:#3e819a;box-shadow:0 12px 30px #0005,0 0 20px #00ceff12}}
+section:target{{border-color:#5beaff;box-shadow:0 0 0 1px #59d9ee55,0 0 32px #12c4ee24}}
+section h2{{display:flex;align-items:center;gap:10px}}
+section h2::before{{content:"";width:4px;height:19px;border-radius:3px;background:#58eaff;box-shadow:0 0 12px #29d9ffbb;flex:none}}
+.stat{{transition:transform .2s,border-color .2s,box-shadow .2s}}
+.stat:hover{{transform:translateY(-3px);border-color:#69dcf8;box-shadow:0 8px 25px #0006,0 0 23px #00d6ff23}}
+.stat strong{{text-shadow:0 0 15px #55dcff48}}
+.stat::after{{z-index:1;background:linear-gradient(110deg,transparent 28%,#80eaff06 40%,#b1f3ff22 49%,#80eaff06 58%,transparent 72%);animation:sweep 5.8s ease-in-out infinite}}
+.stat:nth-child(2)::after{{animation-delay:.65s}}.stat:nth-child(3)::after{{animation-delay:1.3s}}.stat:nth-child(4)::after{{animation-delay:1.95s}}.stat:nth-child(5)::after{{animation-delay:2.6s}}.stat:nth-child(6)::after{{animation-delay:3.25s}}
+#pending::after{{content:"";position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:1;background:linear-gradient(105deg,transparent 40%,#64e6ff09 49%,#64e6ff03 53%,transparent 62%);animation:panel-scan 10s ease-in-out infinite}}
+@keyframes panel-scan{{0%,40%{{transform:translateX(-100%)}}75%,100%{{transform:translateX(100%)}}}}
+button{{position:relative;overflow:hidden;isolation:isolate;transition:transform .16s,filter .2s,box-shadow .2s;box-shadow:0 0 10px #00deff28,inset 0 1px #d1fbff8c}}
+button::after{{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(110deg,transparent 26%,#ffffff52 48%,transparent 70%);transform:translateX(-120%);transition:transform .55s}}
+button:hover{{transform:translateY(-1px);box-shadow:0 0 20px #40dfff4d}}
+button:hover::after,button:focus-visible::after{{transform:translateX(120%)}}
+button:active{{transform:scale(.98)}}.secondary{{box-shadow:none;border-color:#39728c}}.secondary:hover{{box-shadow:0 0 14px #24c9ff30}}
+input:focus,select:focus{{box-shadow:0 0 14px #26cce328}}
+@media(max-width:620px){{body::after{{animation:none}}body::before{{animation-duration:27s}}.stat::after{{animation-duration:8s}}#pending::after{{animation:none}}nav a:hover,nav a:focus-visible{{transform:none}}.top{{padding-top:3px}}}}
+@media(prefers-reduced-motion:reduce){{body::before,body::after,.sidebar::after,.brand-mark,.top::after,section::before,.stat::before,.stat::after,#pending::after{{animation:none!important}}*{{transition:none!important}}nav a:hover,.stat:hover,button:hover,button:active{{transform:none}}}}
 </style><div class="shell"><aside class="sidebar"><div class="brand"><div class="brand-mark">Hz</div><strong>SPORTS AI</strong><small>ADMIN CONTROL</small></div>
 <div class="nav-label">CONTROL PANEL</div><nav aria-label="管理功能">
 <a href="#overview"><span class="nav-icon" aria-hidden="true">▦</span>總覽</a>
