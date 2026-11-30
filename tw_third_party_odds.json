@@ -1,6 +1,6 @@
 {
   "day": "2026-11-30",
-  "captured_at": "2026-11-30T15:19:11.493833+08:00",
+  "captured_at": "2026-11-30T17:16:41.374152+08:00",
   "source_url": "https://www.playsport.cc/gamesData/result?allianceid=4&gametime=20261130",
   "capture_method": "third_party_playsport",
   "source_note": "Third-party published Taiwan Sports Lottery reference odds. NOT verified with Taiwan Sports Lottery's live website. Please confirm against the official market before betting.",
@@ -33,8 +33,8 @@
         "spread_home_price": null,
         "spread_away_price": null,
         "total": 2.5,
-        "over_price": 1.68,
-        "under_price": 1.75
+        "over_price": 1.73,
+        "under_price": 1.7
       },
       {
         "event_id": "1227",
@@ -63,8 +63,8 @@
         "spread_home_price": null,
         "spread_away_price": null,
         "total": 2.5,
-        "over_price": 1.78,
-        "under_price": 1.65
+        "over_price": 1.66,
+        "under_price": 1.76
       }
     ]
   }
