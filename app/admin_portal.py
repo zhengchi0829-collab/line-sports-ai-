@@ -71,7 +71,7 @@ async def credentials(request):
         return record
     # First-time migration: retain the owner's existing Render password.
     password = secret()
-    if len(password) < 12:
+    if len(password) < 8:
         raise RuntimeError("admin_password_not_configured")
     username = os.getenv("MEMBER_ADMIN_USERNAME", "admin").strip()
     if not USERNAME.fullmatch(username):
@@ -105,7 +105,7 @@ def csrf(request):
 
 async def session(request):
     token = cookie_token(request)
-    if not token or len(secret()) < 12:
+    if not token or len(secret()) < 8:
         return None
     raw = await call(request, "get", PREFIX+"session:"+hashed(token))
     if not raw:
@@ -133,7 +133,7 @@ async def logout(request):
 
 
 async def change_credentials(request, record, current, username, new_password):
-    if not USERNAME.fullmatch(username) or not 12 <= len(new_password) <= 256:
+    if not USERNAME.fullmatch(username) or not 8 <= len(new_password) <= 256:
         return False
     if not await verify(record, record["username"], current):
         return False
