@@ -86,6 +86,63 @@ class MembershipTests(unittest.IsolatedAsyncioTestCase):
             with patch.dict(os.environ, {"MEMBER_ACTIVATION_REQUIRED": value}):
                 self.assertFalse(enabled())
 
+    async def test_pending_registration_is_hashed_and_profile_is_optional(self):
+        from app.membership import REGISTER_PENDING, SET_DISPLAY_NAME, PREFIX
+        redis = AsyncMock()
+        redis.eval.side_effect = [1, 1, 0]
+        loader = AsyncMock(return_value="LINE 測試會員")
+        store = Membership(redis)
+        uid = "private-test-line-id"
+        await store.register_pending(uid, loader)
+        first, profile = redis.eval.await_args_list[:2]
+        self.assertEqual(first.args[0], REGISTER_PENDING)
+        self.assertEqual(first.args[2], PREFIX+"member:"+digest(uid))
+        self.assertNotIn(uid, repr(first.args))
+        self.assertEqual(profile.args[0], SET_DISPLAY_NAME)
+        self.assertEqual(profile.args[-1], "LINE 測試會員")
+        await store.register_pending(uid, loader)
+        loader.assert_awaited_once_with(uid)
+
+    async def test_pending_registration_does_not_grant_access(self):
+        from app.membership import REGISTER_PENDING
+        redis = AsyncMock()
+        redis.hgetall.return_value = {}
+        redis.eval.return_value = 1
+        with patch.dict(os.environ, {"MEMBER_ACTIVATION_REQUIRED":"1", "MEMBER_ADMIN_PASSWORD":PASSWORD}):
+            result = await gate_reply(Membership(redis), "足球", "U-pending")
+        self.assertIn("尚未開通", result[0]["text"])
+        self.assertIn(digest("U-pending")[:12].upper(), result[0]["text"])
+        self.assertEqual(redis.eval.await_args.args[0], REGISTER_PENDING)
+
+    async def test_direct_approval_expiry_and_known_pending_only(self):
+        from app.membership import APPROVE_PENDING, PREFIX
+        redis = AsyncMock()
+        redis.eval.return_value = 1
+        store = Membership(redis)
+        ident = digest("pending-user")
+        with patch("app.membership.time.time", return_value=1800000000):
+            self.assertFalse(await store.approve_pending(ident, 1799999999))
+            self.assertFalse(await store.approve_pending("not-a-hash", 0))
+            redis.eval.assert_not_awaited()
+            self.assertTrue(await store.approve_pending(ident, 1800003600, "test"))
+            args = redis.eval.await_args.args
+            self.assertEqual(args[0], APPROVE_PENDING)
+            self.assertIn(PREFIX+"pending", args)
+            self.assertEqual(args[-3:], (1800003600, ident, "test"))
+            self.assertIn("~= 'pending'", APPROVE_PENDING)
+            self.assertIn("ZREM", APPROVE_PENDING)
+            redis.eval.return_value = 0
+            self.assertFalse(await store.approve_pending(ident, 0))
+
+    async def test_claim_removes_pending_index(self):
+        from app.membership import CLAIM, PREFIX
+        redis = AsyncMock()
+        redis.eval.return_value = b"ok"
+        self.assertEqual(await Membership(redis).claim("U1", VALID_CODE), "ok")
+        self.assertEqual(redis.eval.await_args.args[1], 6)
+        self.assertIn(PREFIX+"pending", redis.eval.await_args.args)
+        self.assertIn("ZREM", CLAIM)
+
     async def test_disabled_does_not_affect_existing_users(self):
         with patch.dict(os.environ, {"MEMBER_ACTIVATION_REQUIRED": "0"}):
             store = AsyncMock()
