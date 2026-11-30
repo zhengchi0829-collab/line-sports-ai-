@@ -128,6 +128,42 @@ class AdminPortalTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(accepted.status_code, 200)
             approve.assert_awaited_once_with(ident, 0, "")
 
+    async def test_cyber_dashboard_preserves_member_management_forms(self):
+        from html.parser import HTMLParser
+        class DashboardParser(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.ids = set()
+                self.links = []
+                self.actions = []
+            def handle_starttag(self, tag, attrs):
+                a = dict(attrs)
+                if "id" in a:
+                    self.ids.add(a["id"])
+                if tag == "a" and a.get("href","").startswith("#"):
+                    self.links.append(a["href"][1:])
+                if tag == "input" and a.get("name") == "action":
+                    self.actions.append(a.get("value"))
+        self.assertEqual((await self.login()).status_code, 303)
+        ident = members.digest("pending-user")
+        active = members.digest("active-user")
+        pending = [(ident, {"status":"pending","display_name":"<test>","first_seen":"1800000000"})]
+        rows = pending + [(active, {"status":"active","expires":"0"})]
+        async def list_recent(kind, **kwargs):
+            return rows if kind == "member" else []
+        with patch.object(members.Membership, "list_recent", side_effect=list_recent), patch.object(members.Membership, "list_pending", AsyncMock(return_value=pending)), patch.object(members.Membership, "_call", AsyncMock(return_value=2)), patch.object(portal, "audit_rows", AsyncMock(return_value=[])):
+            response = await self.client.get("/admin/members")
+        self.assertEqual(response.status_code, 200)
+        parser = DashboardParser()
+        parser.feed(response.text)
+        self.assertIn('class="sidebar"', response.text)
+        self.assertIn("@keyframes sweep", response.text)
+        self.assertIn("prefers-reduced-motion", response.text)
+        self.assertIn("&lt;test&gt;", response.text)
+        self.assertIn("<details>", response.text)
+        self.assertTrue(set(parser.links).issubset(parser.ids))
+        self.assertTrue({"approve","approve_permanent","issue","logout","credentials","export","revoke","set_expiry","permanent"}.issubset(parser.actions))
+
     async def test_rate_limit(self):
         self.redis.attempts = 20
         response = await self.login()
