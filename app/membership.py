@@ -194,10 +194,15 @@ class Membership:
     async def record_use(self, user_id):
         try:
             key = PREFIX + "member:" + digest(user_id)
-            pipe = self.redis.pipeline(transaction=True)
-            pipe.hincrby(key, "uses", 1)
-            pipe.hset(key, "last_used", int(time.time()))
-            await asyncio.wait_for(pipe.execute(), timeout=.4)
+            script = """
+if redis.call('HGET',KEYS[1],'status') ~= 'active' then return 0 end
+local expiry=tonumber(redis.call('HGET',KEYS[1],'expires') or '0')
+if expiry ~= 0 and expiry <= tonumber(ARGV[1]) then return 0 end
+redis.call('HINCRBY',KEYS[1],'uses',1)
+redis.call('HSET',KEYS[1],'last_used',ARGV[1])
+return 1
+"""
+            await asyncio.wait_for(self.redis.eval(script, 1, key, int(time.time())), timeout=.4)
         except Exception:
             pass
 
@@ -290,13 +295,21 @@ def _form(request, action, ident="", kind=""):
             f'<input type="hidden" name="id" value="{_e(ident)}">')
     
 
+def _issued_fallback(issued):
+    codes = [issued] if isinstance(issued, str) else issued
+    return HTMLResponse('<!doctype html><html lang="zh-Hant"><meta charset="utf-8">'
+        '<h1>已產生開通碼</h1><p>後台列表暫時無法讀取。請先私下保存以下開通碼，勿重新送出表單。</p>'
+        + "".join("<p><code>"+_e(code)+"</code></p>" for code in codes)
+        + '<a href="/admin/members">返回後台</a></html>', headers=_headers())
+
+
 async def _page(request, notice="", issued="", offset=0, q=""):
     store = _store(request)
     try:
         codes, members = await asyncio.gather(store.list_recent("code", offset=offset),
                                                store.list_recent("member", offset=offset))
     except Exception:
-        return HTMLResponse("會員儲存服務無法使用；未授予任何新權限。", status_code=503, headers=_headers())
+        return _issued_fallback(issued) if issued else HTMLResponse("會員儲存服務無法使用。", status_code=503, headers=_headers())
     now = int(time.time())
     try:
         all_members = await store.list_recent("member", limit=1000)
@@ -306,7 +319,7 @@ async def _page(request, notice="", issued="", offset=0, q=""):
         audits = await portal.audit_rows(request)
         account = await portal.session(request)
     except Exception:
-        return HTMLResponse("會員管理資料暫時無法讀取。", status_code=503, headers=_headers())
+        return _issued_fallback(issued) if issued else HTMLResponse("會員管理資料暫時無法讀取。", status_code=503, headers=_headers())
     labels = {ident: row.get("label", "") for ident, row in all_codes}
     def matches(ident, row):
         haystack = " ".join((ident, row.get("label",""), labels.get(row.get("code",""),""), row.get("code","")))
@@ -380,7 +393,7 @@ nav{{display:flex;flex-wrap:wrap;gap:15px;padding:12px 0}} small{{display:block;
 @media(max-width:600px){{main{{padding:14px}} section{{padding:14px}} input,select{{max-width:100%}}}}
 </style><main><div class="top"><h1>Hz 體育 AI｜營運控制中心</h1>
 <div>管理員：{_e(account["username"] if account else "")}　{_form(request, "logout")}<button class="secondary">登出</button></form></div></div>
-<nav><a href="#members">會員管理</a><a href="#codes">開通碼</a><a href="#audit">操作紀錄</a><a href="#settings">帳號設定</a><a href="#backup">資料備份</a></nav>
+<nav><a href="#members">會員管理</a><a href="#codes">開通碼</a><a href="#audit">操作紀錄</a><a href="#settings">帳號設定</a><a href="#backup">資料備份</a><a href="/health/features" target="_blank" rel="noopener noreferrer">系統健康檢查</a></nav>
 <div class="stats"><div class="stat">會員總數<strong>{total}</strong></div>
 <div class="stat">使用中{suffix}<strong>{active_count}</strong></div>
 <div class="stat">7天內到期{suffix}<strong>{expiring_count}</strong></div>
