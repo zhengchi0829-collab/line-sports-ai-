@@ -158,6 +158,9 @@ class AdminPortalTests(unittest.IsolatedAsyncioTestCase):
         parser.feed(response.text)
         self.assertIn('class="sidebar"', response.text)
         self.assertIn("@keyframes sweep", response.text)
+        for animation in ("aurora-drift", "grid-drift", "rail-flow", "header-scan", "edge-stream", "panel-scan"):
+            self.assertIn("@keyframes " + animation, response.text)
+        self.assertIn("pointer-events:none", response.text)
         self.assertIn("prefers-reduced-motion", response.text)
         self.assertIn("&lt;test&gt;", response.text)
         self.assertIn("<details>", response.text)
