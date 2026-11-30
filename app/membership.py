@@ -458,25 +458,66 @@ async def _page(request, notice="", issued="", offset=0, q=""):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hz｜會員管理</title>
 <style>
-*{{box-sizing:border-box}} body{{font:16px system-ui,sans-serif;background:#07111e;color:#e5eef9;margin:0}}
-main{{max-width:1320px;margin:auto;padding:24px}} h1{{margin:0 0 12px;color:#7de5f7}} h2{{font-size:19px}}
-section{{background:#102033;border:1px solid #274258;border-radius:12px;padding:20px;margin:18px 0}}
-input,select,button{{font:inherit;padding:10px;border-radius:7px;border:1px solid #42617c}}
-input,select{{color:#e5eef9;background:#07111e}} button{{background:#17b9d0;color:#07111e;font-weight:bold;cursor:pointer}}
-.secondary{{background:#21384f;color:#e5eef9;font-size:13px;padding:6px 12px}} .inline{{display:inline}}
-.notice{{padding:15px;background:#163c4b;border-radius:8px;margin:14px 0;overflow-wrap:anywhere}}
-code{{font-size:18px;user-select:all}} table{{width:100%;border-collapse:collapse;font-size:14px}}
-th,td{{text-align:left;padding:10px 8px;border-bottom:1px solid #29445a}} a{{color:#7de5f7}}
-.scroll{{overflow-x:auto}} label{{display:inline-block;margin:8px 8px 8px 0}}
-.top{{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}}
-.stats{{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px}}
-.stat{{padding:17px;background:#102033;border:1px solid #274258;border-radius:12px;color:#a4bdd0}}
-.stat strong{{display:block;font-size:28px;color:#7de5f7;margin-top:7px}}
-nav{{display:flex;flex-wrap:wrap;gap:15px;padding:12px 0}} small{{display:block;color:#8ba7bd;margin-top:4px}} 
-@media(max-width:600px){{main{{padding:14px}} section{{padding:14px}} input,select{{max-width:100%}}}}
-</style><main><div class="top"><h1>Hz 體育 AI｜營運控制中心</h1>
-<div>管理員：{_e(account["username"] if account else "")}　{_form(request, "logout")}<button class="secondary">登出</button></form></div></div>
-<nav><a href="#pending">待開通會員</a><a href="#members">會員管理</a><a href="#codes">開通碼</a><a href="#audit">操作紀錄</a><a href="#settings">帳號設定</a><a href="#backup">資料備份</a><a href="/health/features" target="_blank" rel="noopener noreferrer">系統健康檢查</a></nav>
+*{{box-sizing:border-box}}
+html{{scroll-behavior:smooth;scroll-padding-top:22px;color-scheme:dark}}
+body{{font:15px system-ui,sans-serif;background:#050b16;color:#e3edf9;margin:0;min-height:100vh;background-image:radial-gradient(ellipse at 90% 0%,#10344980,transparent 45%),radial-gradient(ellipse at 25% 95%,#12366955,transparent 50%),linear-gradient(#55c7ff09 1px,transparent 1px),linear-gradient(90deg,#55c7ff09 1px,transparent 1px);background-size:auto,auto,36px 36px,36px 36px;background-attachment:fixed}}
+.shell{{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:100vh}}
+.sidebar{{position:sticky;top:0;height:100dvh;overflow:auto;padding:28px 15px;border-right:1px solid #20405a;background:linear-gradient(160deg,#102033f5,#07111ef5 65%);box-shadow:8px 0 45px #0003}}
+.brand{{padding:0 9px 25px;border-bottom:1px solid #294158;margin-bottom:23px}}
+.brand-mark{{font-size:32px;line-height:1;font-weight:900;letter-spacing:-2px;color:#76f1ff;text-shadow:0 0 22px #26e2ff80}}
+.brand strong{{display:block;margin-top:12px;letter-spacing:.12em;font-size:13px;color:#e5f5ff}}
+.brand small{{letter-spacing:.16em;font-size:10px;color:#7e9bb4}}
+.nav-label{{font-size:10px;letter-spacing:.19em;color:#7895b1;padding:0 10px;margin:18px 0 8px}}
+nav{{display:flex;flex-direction:column;gap:7px}}
+nav a{{display:flex;align-items:center;gap:10px;padding:13px 10px;border:1px solid transparent;border-radius:8px;color:#b9cde0;text-decoration:none;font-weight:600;transition:background .2s,border-color .2s,color .2s}}
+nav a:hover,nav a:focus-visible{{background:#1b3850;border-color:#49d7ec65;color:#a9f6ff}}
+nav a .nav-icon{{width:24px;text-align:center;color:#70e7f7;font-size:17px}}
+.side-note{{margin:24px 9px;color:#7794ad;font-size:11px;line-height:1.7}}
+main{{width:100%;max-width:1600px;min-width:0;margin:auto;padding:32px clamp(18px,3vw,48px)}}
+h1{{margin:0;color:#e9f7ff;font-size:clamp(22px,2.4vw,32px);letter-spacing:.02em}}h2{{font-size:18px;margin-top:0;color:#dbf4ff}}
+.top{{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:25px}}
+.eyebrow{{color:#59d9ee;font-size:11px;font-weight:700;letter-spacing:.22em;margin-bottom:9px}}
+.account{{padding:10px 14px;border:1px solid #28445e;border-radius:10px;background:#0b1929}}
+section,.stat{{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(135deg,#12263be8,#0b182ae8);border:1px solid #29445b;border-radius:13px;box-shadow:0 12px 32px #0003}}
+section{{padding:22px;margin:20px 0;scroll-margin-top:18px}}
+section::before,.stat::before{{content:"";position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,#64e4f79c,transparent);pointer-events:none}}
+section:target{{border-color:#59d9ee;box-shadow:0 0 0 1px #59d9ee35,0 0 24px #12c4ee15}}
+.stats{{display:grid;grid-template-columns:repeat(auto-fit,minmax(142px,1fr));gap:12px}}
+.stat{{padding:18px;color:#9db7cb;font-size:13px}}
+.stat strong{{display:block;font-size:32px;color:#a1f3ff;margin-top:8px;font-variant-numeric:tabular-nums}}
+.stat:first-child{{border-color:#bb8a3e80}}.stat:first-child strong{{color:#ffd18a}}
+.stat::after{{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(112deg,transparent 30%,#5fdfff13 48%,transparent 64%);transform:translateX(-110%);animation:sweep 8s ease-in-out infinite}}
+.stat:nth-child(2)::after{{animation-delay:1s}}.stat:nth-child(3)::after{{animation-delay:2s}}.stat:nth-child(4)::after{{animation-delay:3s}}
+@keyframes sweep{{0%,25%{{transform:translateX(-110%)}}60%,100%{{transform:translateX(110%)}}}}
+input,select,button{{font:inherit;padding:10px;border-radius:8px;border:1px solid #34516a;max-width:100%}}
+input,select{{color:#e5eef9;background:#081322}}input:focus,select:focus{{outline:2px solid #63d9ea;outline-offset:1px}}
+button{{background:linear-gradient(120deg,#79eaf5,#1fb6d7);color:#061522;font-weight:800;cursor:pointer;box-shadow:0 0 14px #36cfe51c;transition:filter .2s}}button:hover{{filter:brightness(1.15)}}button:focus-visible{{outline:2px solid #fff;outline-offset:2px}}
+.secondary{{background:#20374f;color:#e0eef9;font-size:13px;padding:7px 12px;box-shadow:none}}.inline{{display:inline}}
+.notice{{padding:15px;background:#123d4c;border:1px solid #41cbe766;border-radius:9px;margin:14px 0;overflow-wrap:anywhere}}
+code{{font-size:18px;user-select:all}}table{{width:100%;border-collapse:collapse;font-size:14px}}
+th,td{{text-align:left;padding:12px 9px;border-bottom:1px solid #29445a;vertical-align:middle}}
+th{{background:#102338;color:#92d9eb;font-size:12px;white-space:nowrap}}tbody tr:hover{{background:#60cfff08}}
+a{{color:#7de5f7}}.scroll{{overflow-x:auto}}label{{display:inline-block;margin:8px 8px 8px 0}}
+small{{display:block;color:#91abc2;margin-top:4px}}p{{line-height:1.65}}.footnote{{color:#8ba7bd;font-size:12px}}
+details summary{{cursor:pointer;color:#9fe6f4;font-weight:700;padding:7px 0}}details[open] summary{{margin-bottom:12px}}
+.mobile-toggle{{display:none}}
+@media(max-width:850px){{.shell{{grid-template-columns:185px minmax(0,1fr)}}.sidebar{{padding:20px 9px}}main{{padding:22px 16px}}nav a{{padding:12px 7px;font-size:13px}}.brand strong{{font-size:11px}}}}
+@media(max-width:620px){{.shell{{grid-template-columns:76px minmax(0,1fr)}}.sidebar{{padding:16px 5px}}.brand{{padding:0 4px 15px;text-align:center}}.brand-mark{{font-size:26px}}.brand strong,.brand small,.nav-label,.side-note{{display:none}}nav a{{flex-direction:column;gap:5px;text-align:center;font-size:10px;line-height:1.2;padding:10px 2px}}.nav-icon{{font-size:18px}}main{{padding:16px 10px}}section{{padding:13px}}.stats{{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}}.stat{{padding:12px}}.stat strong{{font-size:25px}}.top{{gap:10px}}.account{{font-size:12px}}h1{{font-size:20px}}th,td{{padding:9px 7px}}}}
+@media(prefers-reduced-motion:reduce){{html{{scroll-behavior:auto}}.stat::after{{animation:none}}*{{transition:none!important}}}}
+</style><div class="shell"><aside class="sidebar"><div class="brand"><div class="brand-mark">Hz</div><strong>SPORTS AI</strong><small>ADMIN CONTROL</small></div>
+<div class="nav-label">CONTROL PANEL</div><nav aria-label="管理功能">
+<a href="#overview"><span class="nav-icon" aria-hidden="true">▦</span>總覽</a>
+<a href="#pending"><span class="nav-icon" aria-hidden="true">◉</span>待開通會員</a>
+<a href="#members"><span class="nav-icon" aria-hidden="true">♙</span>會員管理</a>
+<a href="#issue"><span class="nav-icon" aria-hidden="true">＋</span>產生開通碼</a>
+<a href="#codes"><span class="nav-icon" aria-hidden="true">◇</span>開通碼紀錄</a>
+<a href="#audit"><span class="nav-icon" aria-hidden="true">≡</span>安全稽核</a>
+<a href="#settings"><span class="nav-icon" aria-hidden="true">⚙</span>帳號設定</a>
+<a href="#backup"><span class="nav-icon" aria-hidden="true">▤</span>資料備份</a>
+<a href="/health/features" target="_blank" rel="noopener noreferrer"><span class="nav-icon" aria-hidden="true">↗</span>系統健康檢查</a>
+</nav><div class="side-note">Hz SPORTS AI<br>SECURE ADMIN PORTAL</div></aside>
+<main id="overview"><div class="top"><div><div class="eyebrow">MEMBERSHIP CONTROL CENTER</div><h1>Hz 體育 AI｜營運控制中心</h1></div>
+<div class="account">管理員：{_e(account["username"] if account else "")}　{_form(request, "logout")}<button class="secondary">登出</button></form></div></div>
 <div class="stats"><div class="stat">待開通<strong>{pending_total}</strong></div><div class="stat">已登記總數<strong>{total}</strong></div>
 <div class="stat">使用中{suffix}<strong>{active_count}</strong></div>
 <div class="stat">7天內到期{suffix}<strong>{expiring_count}</strong></div>
@@ -487,7 +528,7 @@ nav{{display:flex;flex-wrap:wrap;gap:15px;padding:12px 0}} small{{display:block;
 {message}{new_code}
 <section id="pending"><h2>待開通會員（{pending_total}）</h2><p>加入好友或在 LINE 聊天室操作後，未開通的使用者會出現在此。重新整理即可查看最新申請。</p>
 <div class="scroll"><table><thead><tr><th>LINE 名稱 / 申請識別碼</th><th>首次申請</th><th>最近操作</th><th>開通權限</th></tr></thead><tbody>{''.join(pending_html) or '<tr><td colspan="4">目前沒有待開通會員</td></tr>'}</tbody></table></div></section>
-<section><h2>產生開通碼</h2>{_form(request, "issue")}
+<section id="issue"><h2>產生開通碼</h2>{_form(request, "issue")}
 <label>使用期限 <select name="days"><option value="fixed">指定日期與時間</option><option value="0">永久（直到停用）</option>
 <option value="7">開通後 7 天</option><option value="30">開通後 30 天</option><option value="90">開通後 90 天</option><option value="365">開通後 365 天</option></select></label>
 <label>指定到期時間（台灣） <input type="datetime-local" name="member_expires"></label>
@@ -497,7 +538,7 @@ nav{{display:flex;flex-wrap:wrap;gap:15px;padding:12px 0}} small{{display:block;
 <section id="codes"><h2>開通碼紀錄</h2><div class="scroll"><table><thead><tr><th>代碼 ID</th><th>備註</th><th>狀態</th><th>兌換期限</th><th>會員使用期限</th><th>操作</th></tr></thead><tbody>{''.join(code_rows) or '<tr><td colspan="6">尚無紀錄</td></tr>'}</tbody></table></div></section>
 <section id="members"><h2>會員使用權</h2><div class="scroll"><table><thead><tr><th>會員備註 / ID</th><th>開通碼 ID</th><th>狀態</th><th>到期日</th><th>最近使用 / 次數</th><th>操作</th></tr></thead><tbody>{''.join(member_rows) or '<tr><td colspan="6">尚無會員</td></tr>'}</tbody></table></div></section>
 <p>{pagination if not q else ""}</p>
-<section id="audit"><h2>最近操作紀錄</h2><div class="scroll"><table><tr><th>時間</th><th>操作</th><th>目標</th></tr>{audit_html or '<tr><td colspan="3">尚無紀錄</td></tr>'}</table></div></section>
+<section id="audit"><h2>安全稽核</h2><details><summary>查看管理員操作明細</summary><div class="scroll"><table><tr><th>時間</th><th>操作</th><th>目標</th></tr>{audit_html or '<tr><td colspan="3">尚無紀錄</td></tr>'}</table></div></details></section>
 <section id="settings"><h2>管理員帳號設定</h2>{_form(request, "credentials")}
 <label>目前密碼 <input name="current_password" type="password" autocomplete="current-password" required maxlength="256"></label>
 <label>新帳號 <input name="username" value="{_e(account['username'] if account else '')}" required minlength="3" maxlength="40"></label>
@@ -505,7 +546,7 @@ nav{{display:flex;flex-wrap:wrap;gap:15px;padding:12px 0}} small{{display:block;
 <button>儲存並重新登入</button></form><small>帳號限英數及 . _ - ，密碼至少12字元。</small></section>
 <section id="backup"><h2>資料備份</h2>{_form(request, "export")}<button>匯出會員紀錄 JSON</button></form><small>僅匯出會員與開通碼雜湊及狀態，不含登入密碼或可兌換的明碼。請私下保存。</small></section>
 <p>會員 ID 為不可直接還原的識別碼；不顯示 LINE 原始 ID。</p>
-</main></html>"""
+</main></div></html>"""
     return HTMLResponse(html, headers=_headers())
 
 
