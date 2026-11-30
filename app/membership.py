@@ -139,7 +139,7 @@ def admin_password():
 
 
 def valid_admin_password(password):
-    return len(password) >= 12
+    return len(password) >= 8
 
 
 def parse_code(raw):
@@ -587,8 +587,8 @@ input:focus,select:focus{{box-shadow:0 0 14px #26cce328}}
 <section id="settings"><h2>管理員帳號設定</h2>{_form(request, "credentials")}
 <label>目前密碼 <input name="current_password" type="password" autocomplete="current-password" required maxlength="256"></label>
 <label>新帳號 <input name="username" value="{_e(account['username'] if account else '')}" required minlength="3" maxlength="40"></label>
-<label>新密碼 <input name="new_password" type="password" autocomplete="new-password" required minlength="12" maxlength="256"></label>
-<button>儲存並重新登入</button></form><small>帳號限英數及 . _ - ，密碼至少12字元。</small></section>
+<label>新密碼 <input name="new_password" type="password" autocomplete="new-password" required minlength="8" maxlength="256"></label>
+<button>儲存並重新登入</button></form><small>帳號限英數及 . _ - ，密碼至少8字元。</small></section>
 <section id="backup"><h2>資料備份</h2>{_form(request, "export")}<button>匯出會員紀錄 JSON</button></form><small>僅匯出會員與開通碼雜湊及狀態，不含登入密碼或可兌換的明碼。請私下保存。</small></section>
 <p>會員 ID 為不可直接還原的識別碼；不顯示 LINE 原始 ID。</p>
 </main></div></html>"""
