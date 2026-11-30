@@ -473,11 +473,15 @@ class WebhookTests(unittest.IsolatedAsyncioTestCase):
         self.ui_patch.start()
         from app import main
         self.main = main
-        self.env = patch.dict(os.environ, {'LINE_CHANNEL_SECRET': 'test-secret', 'LINE_CHANNEL_ACCESS_TOKEN': 'test-token'})
+        self.env = patch.dict(os.environ, {'LINE_CHANNEL_SECRET': 'test-secret', 'LINE_CHANNEL_ACCESS_TOKEN': 'test-token', 'MEMBER_ACTIVATION_REQUIRED': '1', 'MEMBER_ADMIN_PASSWORD': 'test-only-strong-password'})
         self.env.start()
         main.app.state.pending = set()
         main.app.state.events = {}
-        main.app.state.controller = types.SimpleNamespace(reply=AsyncMock(return_value=[{'type': 'text', 'text': 'ok'}]))
+        self.member_redis = AsyncMock()
+        self.member_redis.hgetall.return_value = {b'status': b'active', b'expires': b'0'}
+        main.app.state.controller = types.SimpleNamespace(
+            reply=AsyncMock(return_value=[{'type': 'text', 'text': 'ok'}]),
+            odds=types.SimpleNamespace(shared_redis=self.member_redis))
         self.sent = []
         def send(req):
             self.sent.append(json.loads(req.content))
@@ -500,6 +504,7 @@ class WebhookTests(unittest.IsolatedAsyncioTestCase):
 
     def event(self):
         return {'type': 'message', 'webhookEventId': 'event-1', 'replyToken': 'reply-test',
+                'source': {'type': 'user', 'userId': 'U-test-member'},
                 'message': {'type': 'text', 'text': BASKETBALL}}
 
     async def test_invalid_signature_rejected(self):
@@ -523,6 +528,42 @@ class WebhookTests(unittest.IsolatedAsyncioTestCase):
         gate.set()
         await asyncio.gather(*self.main.app.state.pending)
         self.assertEqual(len(self.sent), 1)
+
+    async def test_membership_gate_blocks_unsigned_identity_or_inactive_member(self):
+        self.member_redis.hgetall.return_value = {}
+        r = await self.post({'events': [self.event()]})
+        self.assertEqual(r.status_code, 200)
+        await asyncio.gather(*self.main.app.state.pending)
+        self.main.app.state.controller.reply.assert_not_awaited()
+        self.assertIn('尚未開通', self.sent[0]['messages'][0]['text'])
+
+    async def test_membership_gate_blocks_expired_member(self):
+        self.member_redis.hgetall.return_value = {b'status': b'active', b'expires': b'1'}
+        r = await self.post({'events': [self.event()]})
+        self.assertEqual(r.status_code, 200)
+        await asyncio.gather(*self.main.app.state.pending)
+        self.main.app.state.controller.reply.assert_not_awaited()
+        self.assertIn('尚未開通', self.sent[0]['messages'][0]['text'])
+
+    async def test_membership_storage_error_is_fail_closed(self):
+        self.member_redis.hgetall.side_effect = RuntimeError('offline')
+        r = await self.post({'events': [self.event()]})
+        self.assertEqual(r.status_code, 200)
+        await asyncio.gather(*self.main.app.state.pending)
+        self.main.app.state.controller.reply.assert_not_awaited()
+        self.assertIn('無法連線', self.sent[0]['messages'][0]['text'])
+
+    async def test_membership_activation_uses_signed_user_identity(self):
+        self.member_redis.eval.return_value = b'ok'
+        event = self.event()
+        event['message']['text'] = '開通 HZ-' + 'A' * 32
+        r = await self.post({'events': [event]})
+        self.assertEqual(r.status_code, 200)
+        await asyncio.gather(*self.main.app.state.pending)
+        self.main.app.state.controller.reply.assert_not_awaited()
+        self.assertIn('開通成功', self.sent[0]['messages'][0]['text'])
+        self.member_redis.eval.assert_awaited_once()
+        self.assertIn(hashlib.sha256(b'U-test-member').hexdigest(), repr(self.member_redis.eval.await_args.args))
 
     async def test_redelivery_deduplicated(self):
         body = {'events': [self.event()]}
