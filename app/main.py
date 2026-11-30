@@ -1030,8 +1030,24 @@ async def process_event(event, app):
                    and sender.get("type") == "user" else None)
         # Check membership for every real LINE message and postback, before
         # any analysis or provider requests. The signed webhook establishes identity.
+        async def pending_profile(line_user_id):
+            # Fetch only the display name for first-time pending applicants.
+            # Do not store the raw LINE ID, avatar or profile status.
+            if (len(line_user_id) != 33 or not line_user_id.startswith("U")
+                    or any(ch not in "0123456789abcdefABCDEF" for ch in line_user_id[1:])):
+                return None
+            token = os.getenv("LINE_CHANNEL_ACCESS_TOKEN", "").strip()
+            if not token:
+                return None
+            response = await app.state.line_client.get(
+                "https://api.line.me/v2/bot/profile/" + line_user_id,
+                headers={"Authorization": "Bearer " + token}, timeout=1.2)
+            if response.status_code == 200:
+                return response.json().get("displayName")
+            return None
         messages = await gate_reply(
-            Membership(app.state.controller.odds.shared_redis), raw, user_id)
+            Membership(app.state.controller.odds.shared_redis), raw, user_id,
+            profile_loader=pending_profile)
         if messages is None:
             messages = await asyncio.wait_for(
                 app.state.controller.reply(raw, user_id=user_id), timeout=18.0)
