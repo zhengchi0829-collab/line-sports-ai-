@@ -444,7 +444,7 @@ async def _page(request, notice="", issued="", offset=0, q=""):
             action += _form(request, "restore", ident, "member") + '<button class="secondary">恢復權限</button></form>'
         display = "使用中" if active else ("已停用" if status == "revoked" else "已到期")
         label = row.get("label") or labels.get(row.get("code",""), "") or row.get("display_name","")
-        member_rows.append(f"<tr><td>{_e(label or '未命名')}<small>{_e(ident[:12])}</small></td><td>{_e(row.get('code','')[:12] or "直接開通")}</td>"
+        member_rows.append(f"<tr><td>{_e(label or '未命名')}<small>{_e(ident[:12])}</small></td><td>{_e(row.get('code','')[:12] or '直接開通')}</td>"
                            f"<td>{display}</td><td>{_stamp(expiry, True)}</td><td>{_stamp(row.get('last_used'))}<small>{_e(row.get('uses','0'))} 次</small></td><td>{action}</td></tr>")
     issued_codes = [issued] if isinstance(issued, str) else issued
     new_code = ('<div class="notice">開通碼（僅此顯示一次）：' +
