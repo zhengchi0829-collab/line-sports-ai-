@@ -14,7 +14,6 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 PREFIX = "line-sports-ai:members:v1:admin:"
 COOKIE = "__Secure-hz_admin"
-TTL = 8 * 3600
 USERNAME = re.compile(r"^[A-Za-z0-9_.-]{3,40}$")
 TOKEN = re.compile(r"^[A-Za-z0-9_-]{43}$")
 RATE = """local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],300) end; return n"""
@@ -116,10 +115,10 @@ async def session(request):
 
 async def start_session(request, record, url="/admin/members"):
     token = secrets.token_urlsafe(32)
-    if not await call(request, "set", PREFIX+"session:"+hashed(token), version(record), ex=TTL):
+    if not await call(request, "set", PREFIX+"session:"+hashed(token), version(record)):
         raise RuntimeError("session_write_failed")
     response = RedirectResponse(url, status_code=303, headers=headers())
-    response.set_cookie(COOKIE, token, max_age=TTL, httponly=True, secure=True, samesite="strict", path="/admin")
+    response.set_cookie(COOKIE, token, httponly=True, secure=True, samesite="strict", path="/admin")
     return response
 
 
@@ -182,4 +181,4 @@ input{background:#07111e;border:1px solid #35526a;color:white}button{margin-top:
 <form method="post" action="/admin/login"><label for="username">管理員帳號</label>
 <input id="username" name="username" autocomplete="username" maxlength="40" required autofocus>
 <label for="password">管理員密碼</label><input id="password" type="password" name="password" autocomplete="current-password" maxlength="256" required>
-<button>安全登入</button></form><p class="foot">管理員專用 · 安全工作階段 8 小時</p></main></html>""", status_code=status, headers=headers())
+<button>安全登入</button></form><p class="foot">管理員專用 · 瀏覽器工作階段登入（無固定時限）</p></main></html>""", status_code=status, headers=headers())
