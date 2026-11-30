@@ -177,6 +177,20 @@ main{width:min(100%,420px);padding:36px;background:#101f30;border:1px solid #305
 label{display:block;margin:18px 0 7px;color:#c2d7e9}input,button{width:100%;padding:13px;border-radius:9px;font:inherit}
 input{background:#07111e;border:1px solid #35526a;color:white}button{margin-top:22px;border:0;background:#40d2e4;color:#07111e;font-weight:800;cursor:pointer}
 .error{padding:12px;background:#48252d;border-radius:8px;color:#ffd0d5}.foot{font-size:12px;text-align:center;margin-top:24px}
+
+body{isolation:isolate;background:radial-gradient(ellipse at 16% 20%,#193f8c66,transparent 50%),radial-gradient(ellipse at 85% 85%,#8d143b50,transparent 48%),linear-gradient(#365dff0b 1px,transparent 1px),linear-gradient(90deg,#365dff0b 1px,transparent 1px),#070914;background-size:auto,auto,36px 36px,36px 36px,auto}
+body::before{content:"";position:fixed;inset:-10%;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 25% 35%,#1e56ff35,transparent 34%),radial-gradient(ellipse at 75% 65%,#ff285b2b,transparent 32%);animation:login-glow 12s ease-in-out infinite alternate}
+@keyframes login-glow{from{transform:translate3d(-3%,2%,0)}to{transform:translate3d(4%,-3%,0)}}
+main{position:relative;overflow:hidden;background:linear-gradient(145deg,#121d37f5,#0a1023f8 65%,#261126f0);border:1px solid #5164a8;box-shadow:-14px -8px 65px #205bff25,14px 8px 65px #ff245a1f,0 25px 80px #0008}
+main::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;pointer-events:none;background:linear-gradient(90deg,#356aff,#9ebcff,#ff3155,#356aff);background-size:200% 100%;animation:login-scan 5s linear infinite}
+@keyframes login-scan{from{background-position:0 0}to{background-position:200% 0}}
+.brand{color:#eaf0ff;text-shadow:-2px 0 14px #3a75ff,2px 0 14px #ff3155}
+input{background:#0a1123;border-color:#455784}input:focus{outline:2px solid #789aff;outline-offset:2px;box-shadow:0 0 14px #376bff55}
+button{position:relative;overflow:hidden;color:white;background:linear-gradient(120deg,#2453d3,#355de9 55%,#b12b68);box-shadow:0 0 18px #366aff55;transition:filter .2s,transform .2s}
+button::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(110deg,transparent 30%,#ffffff48 50%,transparent 70%);transform:translateX(-120%);animation:login-button-scan 6s ease-in-out infinite}
+@keyframes login-button-scan{0%,45%{transform:translateX(-120%)}80%,100%{transform:translateX(120%)}}
+button:hover{filter:brightness(1.17)}button:active{transform:scale(.98)}
+@media(prefers-reduced-motion:reduce){body::before,main::before,button::after{animation:none}button{transition:none}}
 </style><main><div class="brand">Hz SPORTS AI</div><p>ADMIN PORTAL</p><h1>會員管理中心</h1><p>請使用管理員帳號登入。</p>"""+msg+"""
 <form method="post" action="/admin/login"><label for="username">管理員帳號</label>
 <input id="username" name="username" autocomplete="username" maxlength="40" required autofocus>
