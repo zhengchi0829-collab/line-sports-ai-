@@ -17,6 +17,7 @@ HEADERS = {"origin": ORIGIN, "sec-fetch-site": "same-origin"}
 class FakeRedis:
     def __init__(self):
         self.values = {}
+        self.expirations = {}
         self.hashes = {}
         self.attempts = 0
 
@@ -28,10 +29,12 @@ class FakeRedis:
 
     async def set(self, key, value, ex=None):
         self.values[key] = value
+        self.expirations[key] = ex
         return True
 
     async def delete(self, key):
         self.values.pop(key, None)
+        self.expirations.pop(key, None)
 
     async def eval(self, script, count, key, *args):
         if script == portal.RATE:
@@ -84,7 +87,14 @@ class AdminPortalTests(unittest.IsolatedAsyncioTestCase):
         cookie = accepted.headers["set-cookie"].lower()
         for attribute in ("httponly", "secure", "samesite=strict", "path=/admin"):
             self.assertIn(attribute, cookie)
+        self.assertNotIn("max-age=", cookie)
+        self.assertNotIn("expires=", cookie)
         token = self.client.cookies.get(portal.COOKIE)
+        key = portal.PREFIX+"session:"+portal.hashed(token)
+        self.assertIn(key, self.redis.expirations)
+        self.assertIsNone(self.redis.expirations[key])
+        request = types.SimpleNamespace(cookies={portal.COOKIE:token}, app=self.app)
+        self.assertIsNotNone(await portal.session(request))
         logout = await self.client.post("/admin/members", data={"action":"logout", "csrf":self.csrf()}, headers=HEADERS)
         self.assertEqual(logout.status_code, 303)
         self.assertNotIn(portal.PREFIX+"session:"+portal.hashed(token), self.redis.values)
