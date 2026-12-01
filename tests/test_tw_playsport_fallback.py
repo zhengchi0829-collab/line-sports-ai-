@@ -53,6 +53,18 @@ class PlaySportTests(unittest.TestCase):
         self.assertEqual(parse_football(
             HTML, NOW.date(), cutoff=datetime(2026, 11, 16, 23, 30, tzinfo=TZ)), {})
 
+    def test_cancelled_postponed_fixture_with_prices_is_not_reported(self):
+        for status in ("取消", "延期", "延賽", "中止", "腰斬", "Cancelled", "Postponed"):
+            with self.subTest(status=status):
+                html = HTML.replace("PM 11:00", "PM 11:00 " + status)
+                self.assertEqual(parse_football(html, NOW.date(), cutoff=NOW), {})
+        for status in ("cancelled", "postponed", "abandoned"):
+            with self.subTest(row_class=status):
+                html = HTML.replace('<tr gameid="2026111641047">',
+                                    '<tr class="' + status + '" gameid="2026111641047">')
+                self.assertEqual(parse_football(html, NOW.date(), cutoff=NOW), {})
+        self.assertEqual(len(parse_football(HTML, NOW.date(), cutoff=NOW)["足球"]), 1)
+
     def test_busy_public_page_size_limit(self):
         from unittest.mock import patch
         from scripts.tw_playsport_fallback import ROBOTS

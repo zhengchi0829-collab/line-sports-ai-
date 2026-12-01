@@ -157,6 +157,14 @@ def parse_football(html, today, cutoff=None):
             continue
         info = next((c["text"] for c in first["cells"]
                      if "td-gameinfo" in c["class"]), "")
+        # Reject only explicit cancellation/postponement signals in the
+        # fixture metadata. Do not infer cancellation from a missing price.
+        row_classes = " ".join(row["class"] for row in group)
+        if (re.search(r"\b(?:cancelled|canceled|postponed|abandoned|suspended)\b",
+                      row_classes, re.I)
+                or re.search(r"取消|延期|延賽|中止|腰斬|\b(?:cancelled|canceled|postponed|abandoned|suspended)\b",
+                             info, re.I)):
+            continue
         tm = re.search(r"(AM|PM)\s*(\d{1,2}):(\d{2})", info, re.I)
         if not tm:
             continue
