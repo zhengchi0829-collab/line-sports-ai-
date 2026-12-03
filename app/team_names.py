@@ -695,6 +695,33 @@ Wilson Warbirds = 威爾遜戰鳥""".splitlines()
     if " = " in line
 )
 
+# Exact provider identities reported by production coverage on 2026-12-03.
+# Chinese display translations only; original fixture identities remain unchanged.
+EXTRA_TEAMS_ZH.update({
+    "Augustana (IL) Vikings": "奧古斯塔納（伊利諾州）維京人",
+    "Cal State Fullerton Titans": "加州州立富勒頓泰坦",
+    "Cal State Northridge Matadors": "加州州立北嶺鬥牛士",
+    "Grambling Tigers": "格蘭布林老虎",
+    "Hawai'i Rainbow Warriors": "夏威夷彩虹勇士",
+    "Jarvis Christian Bulldogs": "賈維斯基督教大學鬥牛犬",
+    "Kansas State Wildcats": "堪薩斯州立野貓",
+    "Long Beach State Beach": "長灘州立海灘隊",
+    "Mission Patriots": "米申愛國者",
+    "Missouri State Bears": "密蘇里州立熊",
+    "Mitchell Mariners": "米切爾水手",
+    "North Central (MN) Rams": "北中央（明尼蘇達州）公羊",
+    "Sacred Heart Pioneers": "聖心大學先鋒",
+    "Southern Illinois Salukis": "南伊利諾伊薩路基犬",
+    "St. Francis (IL) Fighting Saints": "聖方濟（伊利諾州）戰鬥聖徒",
+    "UC Irvine Anteaters": "加州大學爾灣分校食蟻獸",
+    "Virginia Lynchburg Dragons": "維吉尼亞林奇堡龍",
+    "Wagner Seahawks": "華格納海鷹",
+    "Wartburg Knights": "瓦特堡騎士",
+    "Western Illinois Leathernecks": "西伊利諾伊皮領隊",
+    "American League All-Stars": "美國聯盟明星隊",
+    "National League All-Stars": "國家聯盟明星隊",
+})
+
 _ALL = {**SOCCER_ZH, **BASKETBALL_ZH, **BASEBALL_ZH, **EXTRA_TEAMS_ZH}
 
 def _key(value: str) -> str:
