@@ -8,7 +8,7 @@ from __future__ import annotations
 import asyncio
 import os
 from .odds import OddsGateway, format_book, odds_market_insights
-from .team_logos import team_logo_url
+from .team_logos import team_logo_url, TPBL_OFFICIAL_BADGES
 from .schedule import latest_analysis_slot
 import hashlib
 import math
@@ -416,8 +416,8 @@ class Fixtures:
                     dt = datetime.strptime(f"{y}-{month}-{day} {hm}", "%Y-%m-%d %H:%M").replace(tzinfo=TZ)
                     # Official page text is away first, home second.
                     away, home = teams[0], teams[1]
-                    away_logo = nearby_html_image(html, away, url)
-                    home_logo = nearby_html_image(html, home, url)
+                    away_logo = fallback_team_logo("basketball_tpbl", away)
+                    home_logo = fallback_team_logo("basketball_tpbl", home)
                     game = Game("tpbl-" + (game_no.group(1) if game_no else url.rsplit("/",1)[-1]),
                                 "basketball", "TPBL", dt, home, away, home_logo, away_logo,
                                 "TPBL 官方", "scheduled", True)
@@ -838,19 +838,8 @@ MLB_LOGO_IDS = {
 
 # Known TPBL team emblems from identifiable league/team and sports sources.
 # These are references only; no odds API request is needed for images.
-TPBL_LOGOS = {
-    "臺北台新戰神": "https://shoplineimg.com/651bb5817bdc4c00529a8d9e/6705f90802311f001012c56a/1200x.png",
-    "新北中信特攻": "https://r2.thesportsdb.com/images/media/team/badge/9guoh01744900482.png",
-    "新北國王": "https://assets.fiba.basketball/image/upload/v1741778208/ujjyzwumxir1iq0xqjjj.png",
-    "桃園台啤永豐雲豹": "https://www.volters.jp/files/user/202308311259_1.jpg",
-    "新竹御嵿攻城獅": "https://pleagueofficial.com/upload/p_team/logo_3_1703055256.png",
-    "福爾摩沙夢想家": "https://imgs.tsna.com/article/1698824825_WU3gW.jpg",
-    "高雄全家海神": "https://www.lala-peace.tw/images/logo11.png",
-}
-TPBL_LOGOS.update({
-    "台北台新戰神": TPBL_LOGOS["臺北台新戰神"],
-    "新竹御頂攻城獅": TPBL_LOGOS["新竹御嵿攻城獅"],
-})
+TPBL_LOGOS = dict(TPBL_OFFICIAL_BADGES)
+
 
 def logo_key(name: str) -> str:
     return re.sub(r"[^\w]", "", str(name or "")).casefold()
@@ -1672,13 +1661,13 @@ CPBL_TEAM_DOMAINS = {
 
 def fallback_team_logo(sport: str, raw_name: str, current: str = "") -> str:
     """Return a stable logo when the fixture provider did not include one."""
-    if isinstance(current, str) and current.startswith("https://"):
-        return current
     name = str(raw_name).strip()
     if sport == "basketball_tpbl":
         logo = TPBL_LOGOS.get(name) or TPBL_LOGOS.get(chinese_name(name))
         if logo:
             return logo
+    if isinstance(current, str) and current.startswith("https://"):
+        return current
     league = "NBA" if sport == "basketball" else "MLB" if sport == "baseball" else ""
     known = official_logo(league, name)
     if known:

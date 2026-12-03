@@ -63,6 +63,30 @@ class RetainedSportsNavigationTests(unittest.TestCase):
 
 
 
+    def test_tpbl_official_logo_identity_and_allowlist(self):
+        from app.reliability import fallback_team_logo
+        from app.team_logos import TPBL_OFFICIAL_BADGES, team_logo_url, _allowed_image_url
+        from urllib.parse import parse_qs, urlparse
+        expected = {
+            "New Taipei Kings": "新北國王",
+            "Taoyuan Leopards": "桃園台啤永豐雲豹",
+            "Hsinchu Toplus Lioneers": "新竹御嵿攻城獅",
+            "Formosa Dreamers": "福爾摩沙夢想家",
+            "Kaohsiung Aquas": "高雄全家海神",
+            "Taipei Taishin Mars": "臺北台新戰神",
+            "New Taipei CTBC DEA": "新北中信特攻",
+        }
+        self.assertEqual(len({TPBL_OFFICIAL_BADGES[v] for v in expected.values()}), 7)
+        for raw, zh in expected.items():
+            url = fallback_team_logo("basketball_tpbl", raw,
+                                     "https://example.com/wrong-image.png")
+            self.assertEqual(url, TPBL_OFFICIAL_BADGES[zh])
+            self.assertTrue(_allowed_image_url(url))
+            self.assertEqual(parse_qs(urlparse(team_logo_url(zh, url)).query)["src"], [url])
+        self.assertEqual(fallback_team_logo("basketball_tpbl", "Unknown Team"), "")
+        self.assertFalse(_allowed_image_url("https://assets.tpbl.basketball.evil.example/a.webp"))
+
+
 class RetainedControllerTests(unittest.IsolatedAsyncioTestCase):
     async def test_analysis_odds_and_sports_only_commands(self):
         async with httpx.AsyncClient(transport=httpx.MockTransport(
