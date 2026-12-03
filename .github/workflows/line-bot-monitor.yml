@@ -3,7 +3,8 @@ name: LINE Sports AI - 10-minute health and safe auto-recovery
 on:
   schedule:
     # Every 10 minutes, UTC and Taiwan use the same minute positions.
-    - cron: "7,17,27,37,47,57 * * * *"
+    - cron: "7,17,27,47,57 * * * *"
+    - cron: "37 * * * *"
     # Wake Render's free web service around the requested local update slots.
     - cron: "30 16 * * *"     # 00:30 Taiwan / platform odds
     - cron: "0 1,7,12 * * *" # 09:00, 15:00, 20:00 Taiwan / analysis
@@ -64,3 +65,11 @@ jobs:
       - name: Fail if bot is still unhealthy
         if: steps.health.outcome != 'success' && steps.recheck.outcome != 'success'
         run: exit 1
+
+  overdue-odds-recovery:
+    # Reuse one existing hourly monitor occurrence, not a new polling schedule.
+    # Same refresh concurrency group; no Render restart or paid odds request.
+    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.event.schedule == '37 * * * *'
+    uses: ./.github/workflows/tw-odds-10min.yml
+    with:
+      only_if_overdue: true
