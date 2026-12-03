@@ -5,7 +5,7 @@ from urllib.request import Request,urlopen
 from urllib.parse import urlencode
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime,timedelta
-from scripts.tw_playsport_fallback import TZ,fetch_public_league,TableRows,groups
+from tw_playsport_fallback import TZ,fetch_public_league,TableRows,groups
 tree=ast.parse((Path(__file__).resolve().parents[1]/"app/team_logos.py").read_text())
 assets={}
 for node in tree.body:
