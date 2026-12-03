@@ -8,7 +8,7 @@ from __future__ import annotations
 import asyncio
 import os
 from .odds import OddsGateway, format_book, odds_market_insights
-from .team_logos import team_logo_url, TPBL_OFFICIAL_BADGES
+from .team_logos import team_logo_url, TPBL_OFFICIAL_BADGES, NCAA_VERIFIED_BADGES
 from .schedule import latest_analysis_slot
 import hashlib
 import math
@@ -1668,6 +1668,8 @@ def fallback_team_logo(sport: str, raw_name: str, current: str = "") -> str:
             return logo
     if isinstance(current, str) and current.startswith("https://"):
         return current
+    if sport == "basketball_ncaa" and name in NCAA_VERIFIED_BADGES:
+        return NCAA_VERIFIED_BADGES[name]
     league = "NBA" if sport == "basketball" else "MLB" if sport == "baseball" else ""
     known = official_logo(league, name)
     if known:

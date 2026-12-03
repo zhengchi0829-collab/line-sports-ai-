@@ -86,6 +86,25 @@ class RetainedSportsNavigationTests(unittest.TestCase):
         self.assertEqual(fallback_team_logo("basketball_tpbl", "Unknown Team"), "")
         self.assertFalse(_allowed_image_url("https://assets.tpbl.basketball.evil.example/a.webp"))
 
+    def test_ncaa_verified_badge_fallback_is_exact_and_restricted(self):
+        from app.reliability import fallback_team_logo
+        from app.team_logos import NCAA_VERIFIED_BADGES, team_logo_url, _allowed_image_url
+        from urllib.parse import parse_qs, urlparse
+        self.assertEqual(set(NCAA_VERIFIED_BADGES), {
+            "Mitchell Mariners", "Virginia Lynchburg Dragons",
+            "North Central (MN) Rams", "St. Francis (IL) Fighting Saints",
+            "Mission Patriots",
+        })
+        for name, url in NCAA_VERIFIED_BADGES.items():
+            self.assertEqual(fallback_team_logo("basketball_ncaa", name), url)
+            self.assertTrue(_allowed_image_url(url))
+            self.assertEqual(parse_qs(urlparse(team_logo_url(name, url)).query)["src"], [url])
+            self.assertEqual(fallback_team_logo("basketball_ncaa", name,
+                             "https://a.espncdn.com/team.png"), "https://a.espncdn.com/team.png")
+            self.assertEqual(fallback_team_logo("soccer", name), "")
+        self.assertEqual(fallback_team_logo("basketball_ncaa", "Jarvis Christian Bulldogs"), "")
+        self.assertFalse(_allowed_image_url("https://dxbhsrqyrr690.cloudfront.net/unrelated.png"))
+
 
 class RetainedControllerTests(unittest.IsolatedAsyncioTestCase):
     async def test_analysis_odds_and_sports_only_commands(self):
