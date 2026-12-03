@@ -1,6 +1,6 @@
 {
   "day": "2026-12-04",
-  "captured_at": "2026-12-04T04:41:57.390800+08:00",
+  "captured_at": "2026-12-04T04:52:39.236984+08:00",
   "source_url": "https://www.playsport.cc/gamesData/result?allianceid=4&gametime=20261204",
   "league_sources": {
     "足球": "https://www.playsport.cc/gamesData/result?allianceid=4&gametime=20261204",
@@ -81,9 +81,9 @@
         "spread": null,
         "spread_home_price": null,
         "spread_away_price": null,
-        "total": 3.5,
-        "over_price": 1.96,
-        "under_price": 1.5
+        "total": 2.5,
+        "over_price": 1.4,
+        "under_price": 2.2
       },
       {
         "event_id": "1007",
