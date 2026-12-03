@@ -1,41 +1,47 @@
-"""Read-only validation of public pre-match odds source compatibility.
-
-No quota requests or cache writes. Finished results are not live odds.
-"""
-from datetime import datetime, timedelta
+"""Temporary read-only NCAA missing logo audit; no cache or quota writes."""
+from datetime import datetime,timedelta
+from zoneinfo import ZoneInfo
+from urllib.request import Request,urlopen
+from urllib.parse import urlencode
 import json
-from tw_playsport_fallback import TZ, PUBLIC_LEAGUES, OddsSourceError, fetch_public_league, parse_public_table
+from concurrent.futures import ThreadPoolExecutor
+
+def fetch(url,limit=3000000):
+    with urlopen(Request(url,headers={"User-Agent":"line-sports-ai-source-check/1.0"}),timeout=8) as response:
+        return response.read(limit+1),response.headers.get("Content-Type",""),response.status,response.url
 
 def main():
-    now = datetime.now(TZ)
-    checks = {}
-    for league in PUBLIC_LEAGUES:
-        for offset in ((0, 1) if league == "NBA" else (0,)):
-            day = now.date() + timedelta(days=offset)
-            key = league + ("_next_day" if offset else "")
-            try:
-                url, html = fetch_public_league(day, league)
-                rows = [row for games in parse_public_table(
-                    html, day, cutoff=now, source_league=league).values() for row in games]
-                checks[key] = {
-                    "status": "parsed" if rows else "no_verified_upcoming_rows",
-                    "day": day.isoformat(), "verified_rows": len(rows),
-                    "paired_spreads": sum(row.get("spread") is not None for row in rows),
-                    "paired_totals": sum(row.get("total") is not None for row in rows),
-                    "paired_moneyline": sum(bool(row.get("away_price") and row.get("home_price")) for row in rows),
-                    "source": url,
-                }
-            except OddsSourceError as exc:
-                checks[key] = {"status": "source_unavailable", "reason": str(exc)}
-    print(json.dumps({"checked_at": now.isoformat(), "checks": checks}, ensure_ascii=False))
-    # Verify a real upcoming NBA sample, not historical result rows.
-    # An off-season MLB page does not prove MLB market compatibility.
-    nba_ok = any(checks.get(key, {}).get("paired_spreads", 0) > 0
-                 and checks[key]["paired_totals"] > 0
-                 and checks[key]["paired_moneyline"] > 0
-                 for key in ("NBA", "NBA_next_day"))
-    return 0 if nba_ok and checks.get("足球", {}).get("status") == "parsed" and all(
-        value["status"] != "source_unavailable" for value in checks.values()) else 1
-
-if __name__ == "__main__":
-    raise SystemExit(main())
+    now=datetime.now(ZoneInfo("Asia/Taipei"))
+    missing={}
+    base="https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball"
+    for offset in (0,1):
+        day=now+timedelta(days=offset)
+        raw,_,_,_=fetch(base+"/scoreboard?"+urlencode({"dates":day.strftime("%Y%m%d"),"groups":"50","limit":"100"}))
+        data=json.loads(raw)
+        for event in data.get("events",[]):
+            for comp in event.get("competitions",[]):
+                for competitor in comp.get("competitors",[]):
+                    team=competitor.get("team",{})
+                    if not team.get("logo") and not team.get("logos"):
+                        missing[str(team.get("id",""))]=team.get("displayName","")
+    print("NCAA_MISSING",json.dumps(missing,ensure_ascii=False))
+    def inspect(item):
+        ident,name=item
+        if not ident.isdigit(): return {"id":ident,"name":name,"status":"invalid_id"}
+        result={"id":ident,"name":name}
+        try:
+            raw,_,_,_=fetch(base+"/teams/"+ident)
+            team=json.loads(raw).get("team",{})
+            result["identity"]=team.get("displayName")
+            result["logos"]=[x.get("href") for x in team.get("logos",[]) if isinstance(x,dict)]
+            for url in result["logos"][:2]:
+                if not isinstance(url,str) or not url.startswith("https://a.espncdn.com/"): continue
+                data,ctype,status,final=fetch(url,1800000)
+                if status==200 and final==url and ctype.startswith("image/") and 60<len(data)<=1800000:
+                    result["verified_logo"]=url;break
+        except Exception as exc: result["error"]=type(exc).__name__
+        return result
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        for row in pool.map(inspect,list(missing.items())[:20]): print("NCAA_LOGO",json.dumps(row,ensure_ascii=False))
+    return 0
+if __name__=="__main__":raise SystemExit(main())
