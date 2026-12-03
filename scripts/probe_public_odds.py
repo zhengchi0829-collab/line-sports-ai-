@@ -1,47 +1,41 @@
-"""One-time public-source feasibility check. Never bypass access restrictions."""
-import re
-from urllib.request import Request, urlopen
-from urllib.error import HTTPError, URLError
+"""Read-only validation of public pre-match odds source compatibility.
 
-URLS = [
-    "https://www.playsport.cc/robots.txt",
-    "https://www.playsport.cc/gamesData/result?allianceid=4&gametime=20261116",
-]
+No quota requests or cache writes. Finished results are not live odds.
+"""
+from datetime import datetime, timedelta
+import json
+from tw_playsport_fallback import TZ, PUBLIC_LEAGUES, OddsSourceError, fetch_public_league, parse_public_table
 
+def main():
+    now = datetime.now(TZ)
+    checks = {}
+    for league in PUBLIC_LEAGUES:
+        for offset in ((0, 1) if league == "NBA" else (0,)):
+            day = now.date() + timedelta(days=offset)
+            key = league + ("_next_day" if offset else "")
+            try:
+                url, html = fetch_public_league(day, league)
+                rows = [row for games in parse_public_table(
+                    html, day, cutoff=now, source_league=league).values() for row in games]
+                checks[key] = {
+                    "status": "parsed" if rows else "no_verified_upcoming_rows",
+                    "day": day.isoformat(), "verified_rows": len(rows),
+                    "paired_spreads": sum(row.get("spread") is not None for row in rows),
+                    "paired_totals": sum(row.get("total") is not None for row in rows),
+                    "paired_moneyline": sum(bool(row.get("away_price") and row.get("home_price")) for row in rows),
+                    "source": url,
+                }
+            except OddsSourceError as exc:
+                checks[key] = {"status": "source_unavailable", "reason": str(exc)}
+    print(json.dumps({"checked_at": now.isoformat(), "checks": checks}, ensure_ascii=False))
+    # Verify a real upcoming NBA sample, not historical result rows.
+    # An off-season MLB page does not prove MLB market compatibility.
+    nba_ok = any(checks.get(key, {}).get("paired_spreads", 0) > 0
+                 and checks[key]["paired_totals"] > 0
+                 and checks[key]["paired_moneyline"] > 0
+                 for key in ("NBA", "NBA_next_day"))
+    return 0 if nba_ok and checks.get("足球", {}).get("status") == "parsed" and all(
+        value["status"] != "source_unavailable" for value in checks.values()) else 1
 
-for url in URLS:
-    print("\nSOURCE", url)
-    try:
-        req = Request(url, headers={"User-Agent": "line-sports-ai-public-source-check/1.0"})
-        with urlopen(req, timeout=16) as response:
-            content = response.read(750000)
-            html = content.decode("utf-8", errors="replace")
-            print("HTTP", response.status, "LEN", len(content), "END", response.url)
-        if "robots.txt" in url:
-            print("ROBOTS", html[:3500])
-        else:
-            for term in ("摩爾多瓦", "客3.8", "運彩盤", "賽事資訊", "1047"):
-                index = html.find(term)
-                print("MATCH", term, index)
-                if index >= 0:
-                    print("SNIPPET", re.sub(r"\s+", " ", html[max(0,index-400):index+650])[:900])
-            from tw_playsport_fallback import TableRows, groups, parse_football, TZ
-            from datetime import datetime
-            now = datetime.now(TZ)
-            parser = TableRows()
-            parser.feed(html)
-            parsed = parse_football(html, now.date(), cutoff=now)
-            print("PARSER rows:", len(parser.rows),
-                  "parsed:", {k:len(v) for k,v in parsed.items()})
-            selected = [group for group in groups(parser.rows)
-                        if group and (group[0]["id"].endswith("1047")
-                                      or group[0]["id"].endswith("1048"))]
-            for game in selected[:3]:
-                print("DEBUG_GAME", game[0]["id"], "rows", len(game))
-                for row in game[:4]:
-                    print("  CELL", [(c["class"], c["text"][:110])
-                                      for c in row["cells"]][:6])
-            for piece in re.findall(r"<table\b[^>]*>", html, flags=re.I)[:12]:
-                print("TABLE", piece[:350])
-    except (HTTPError, URLError) as exc:
-        print("FETCH_ERROR", type(exc).__name__, str(exc)[:150])
+if __name__ == "__main__":
+    raise SystemExit(main())
