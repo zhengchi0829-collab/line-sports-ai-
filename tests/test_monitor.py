@@ -144,6 +144,31 @@ class MonitorTests(unittest.TestCase):
             self.check_payloads(health, features)
         self.assertEqual(failure.exception.code, "line_validation_invalid")
 
+    def test_taiwan_odds_expired_not_healthy_or_restartable(self):
+        from datetime import datetime, timedelta
+        health, features = self.payloads()
+        features["bot_started_epoch"] -= 400
+        features["line_message_validation"] = 200
+        now = datetime(2026, 12, 3, 17, 0, tzinfo=monitor_bot.TZ)
+        features["taiwan_odds"] = {
+            "remote_status": "ok",
+            "remote_captured_at": (now - timedelta(minutes=91)).isoformat()
+        }
+        with patch.object(monitor_bot, "datetime", wraps=datetime) as clock:
+            clock.now.return_value = now
+            with self.assertRaises(monitor_bot.MonitorError) as failure:
+                self.check_payloads(health, features)
+            self.assertEqual(failure.exception.code, "taiwan_odds_unverified")
+            self.assertFalse(failure.exception.restartable)
+            features["taiwan_odds"]["remote_captured_at"] = (now - timedelta(minutes=5)).isoformat()
+            self.assertIn("OK", self.check_payloads(health, features))
+            features["taiwan_odds"]["remote_status"] = "http_503"
+            with self.assertRaises(monitor_bot.MonitorError):
+                self.check_payloads(health, features)
+            features["taiwan_odds"].update(official_status="ok", official_captured_at=now.isoformat())
+            self.assertIn("OK", self.check_payloads(health, features))
+
+
 class RecoveryPolicyTests(unittest.TestCase):
     def test_not_restartable(self):
         allowed, _ = auto_recover_bot.policy(
