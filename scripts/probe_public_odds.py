@@ -1,47 +1,47 @@
-"""Temporary read-only NCAA missing logo audit; no cache or quota writes."""
-from datetime import datetime,timedelta
-from zoneinfo import ZoneInfo
+"""Read-only inspection of exact college athletics sites for logo sources."""
 from urllib.request import Request,urlopen
-from urllib.parse import urlencode
-import json
+from urllib.parse import urljoin
+from html.parser import HTMLParser
 from concurrent.futures import ThreadPoolExecutor
+import hashlib,json
 
-def fetch(url,limit=3000000):
-    with urlopen(Request(url,headers={"User-Agent":"line-sports-ai-source-check/1.0"}),timeout=8) as response:
-        return response.read(limit+1),response.headers.get("Content-Type",""),response.status,response.url
-
-def main():
-    now=datetime.now(ZoneInfo("Asia/Taipei"))
-    missing={}
-    base="https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball"
-    for offset in (0,1):
-        day=now+timedelta(days=offset)
-        raw,_,_,_=fetch(base+"/scoreboard?"+urlencode({"dates":day.strftime("%Y%m%d"),"groups":"50","limit":"100"}))
-        data=json.loads(raw)
-        for event in data.get("events",[]):
-            for comp in event.get("competitions",[]):
-                for competitor in comp.get("competitors",[]):
-                    team=competitor.get("team",{})
-                    if not team.get("logo") and not team.get("logos"):
-                        missing[str(team.get("id",""))]=team.get("displayName","")
-    print("NCAA_MISSING",json.dumps(missing,ensure_ascii=False))
-    def inspect(item):
-        ident,name=item
-        if not ident.isdigit(): return {"id":ident,"name":name,"status":"invalid_id"}
-        result={"id":ident,"name":name}
+SITES={
+"Mitchell Mariners":"https://mitchellathletics.com/landing/index",
+"Virginia Lynchburg Dragons":"https://athletics.vul.edu/landing/index",
+"St. Francis (IL) Fighting Saints":"https://gofightingsaints.com/",
+"Mission Patriots":"https://gopatriotathletics.com/",
+"North Central (MN) Rams":"https://ncurams.com/",
+"Jarvis Christian Bulldogs":"https://www.jarvis.edu/advancement/public-relations/brand-standards/",
+}
+COMMONS={
+"Mitchell Mariners":"Mitchell_athletics_wmark.png",
+"Virginia Lynchburg Dragons":"Vul_dragons_wordmark.png",
+"North Central (MN) Rams":"Ncu_athletics_wmark.png",
+}
+class Logos(HTMLParser):
+    def __init__(self): super().__init__(); self.images=[]
+    def handle_starttag(self,tag,attrs):
+        a=dict(attrs)
+        if tag=="img":
+            text=" ".join(str(a.get(k,"")) for k in ("alt","class","id","src"))
+            if any(x in text.lower() for x in ("logo","brand","wordmark","bulldog")):
+                self.images.append({k:a.get(k) for k in ("src","data-src","alt","class") if a.get(k)})
+def inspect(item):
+    team,url=item
+    result={"team":team,"source":url}
+    try:
+        with urlopen(Request(url,headers={"User-Agent":"line-sports-ai-logo-check/1.0"}),timeout=10) as resp:
+            data=resp.read(2000000);p=Logos();p.feed(data.decode("utf-8","replace"))
+            result["candidates"]=[{**x,"resolved":urljoin(resp.url,x.get("src") or x.get("data-src") or "")} for x in p.images[:12]]
+    except Exception as exc: result["error"]=type(exc).__name__
+    if team in COMMONS:
+        name=COMMONS[team];md5=hashlib.md5(name.encode()).hexdigest()
+        candidate="https://upload.wikimedia.org/wikipedia/commons/"+md5[0]+"/"+md5[:2]+"/"+name
         try:
-            raw,_,_,_=fetch(base+"/teams/"+ident)
-            team=json.loads(raw).get("team",{})
-            result["identity"]=team.get("displayName")
-            result["logos"]=[x.get("href") for x in team.get("logos",[]) if isinstance(x,dict)]
-            for url in result["logos"][:2]:
-                if not isinstance(url,str) or not url.startswith("https://a.espncdn.com/"): continue
-                data,ctype,status,final=fetch(url,1800000)
-                if status==200 and final==url and ctype.startswith("image/") and 60<len(data)<=1800000:
-                    result["verified_logo"]=url;break
-        except Exception as exc: result["error"]=type(exc).__name__
-        return result
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        for row in pool.map(inspect,list(missing.items())[:20]): print("NCAA_LOGO",json.dumps(row,ensure_ascii=False))
-    return 0
-if __name__=="__main__":raise SystemExit(main())
+            with urlopen(Request(candidate,headers={"User-Agent":"line-sports-ai-logo-check/1.0"}),timeout=10) as resp:
+                data=resp.read(1800001)
+                if resp.status==200 and data.startswith(b"\x89PNG\r\n\x1a\n") and len(data)<=1800000: result["verified_commons"]=candidate
+        except Exception as exc:result["commons_error"]=type(exc).__name__
+    return result
+with ThreadPoolExecutor(max_workers=3) as pool:
+    for result in pool.map(inspect,SITES.items()):print("NCAA_ASSETS",json.dumps(result,ensure_ascii=False))
