@@ -93,7 +93,7 @@ class RetainedSportsNavigationTests(unittest.TestCase):
         self.assertEqual(set(NCAA_VERIFIED_BADGES), {
             "Mitchell Mariners", "Virginia Lynchburg Dragons",
             "North Central (MN) Rams", "St. Francis (IL) Fighting Saints",
-            "Mission Patriots",
+            "Mission Patriots", "Jarvis Christian Bulldogs",
         })
         for name, url in NCAA_VERIFIED_BADGES.items():
             self.assertEqual(fallback_team_logo("basketball_ncaa", name), url)
@@ -102,7 +102,8 @@ class RetainedSportsNavigationTests(unittest.TestCase):
             self.assertEqual(fallback_team_logo("basketball_ncaa", name,
                              "https://a.espncdn.com/team.png"), "https://a.espncdn.com/team.png")
             self.assertEqual(fallback_team_logo("soccer", name), "")
-        self.assertEqual(fallback_team_logo("basketball_ncaa", "Jarvis Christian Bulldogs"), "")
+        self.assertEqual(fallback_team_logo("basketball_ncaa", "Unknown Bulldogs"), "")
+        self.assertFalse(_allowed_image_url("https://www.jarvis.edu/unrelated.jpg"))
         self.assertFalse(_allowed_image_url("https://dxbhsrqyrr690.cloudfront.net/unrelated.png"))
 
 
