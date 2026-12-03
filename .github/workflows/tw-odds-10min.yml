@@ -5,6 +5,11 @@ on:
     # Every hour, Taiwan UTC+8. GitHub may start scheduled runs late.
     - cron: "0 * * * *"
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      only_if_overdue:
+        type: boolean
+        default: true
   push:
     branches: [main]
     paths:
@@ -24,7 +29,22 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+      - name: Check whether recovery is necessary
+        id: due
+        env:
+          OVERDUE_ONLY: ${{ inputs.only_if_overdue == true }}
+        run: |
+          set -eu
+          due=true
+          if [ "$OVERDUE_ONLY" = "true" ]; then
+            if git fetch --no-tags --depth=1 origin odds-cache; then
+              git show FETCH_HEAD:tw_third_party_odds.json > "$RUNNER_TEMP/previous-odds.json" || true
+            fi
+            due=$(python3 scripts/odds_refresh_due.py "$RUNNER_TEMP/previous-odds.json")
+          fi
+          echo "needed=$due" >> "$GITHUB_OUTPUT"
       - name: Read third-party public sports-odds reference and validate source
+        if: steps.due.outputs.needed == 'true'
         run: |
           set -eu
           refresh() {
@@ -43,6 +63,7 @@ jobs:
             fi
           fi
       - name: Update independent odds-data branch without restarting Render
+        if: steps.due.outputs.needed == 'true'
         run: |
           set -eu
           cp "$RUNNER_TEMP/tw_third_party_odds.json" "$RUNNER_TEMP/latest-odds.json"
