@@ -57,6 +57,7 @@ TPBL_OFFICIAL_BADGES.update({
 
 # Exact college athletics wordmarks/marks verified by the read-only PNG probe.
 NCAA_VERIFIED_BADGES = {
+    "Jarvis Christian Bulldogs": "https://jarvis.edu/wp-content/uploads/2025/07/download-2025-07-21T142917.995.jpg",
     "Mitchell Mariners": "https://upload.wikimedia.org/wikipedia/commons/b/ba/Mitchell_athletics_wmark.png",
     "Virginia Lynchburg Dragons": "https://upload.wikimedia.org/wikipedia/commons/1/14/Vul_dragons_wordmark.png",
     "North Central (MN) Rams": "https://upload.wikimedia.org/wikipedia/commons/2/23/Ncu_athletics_wmark.png",
