@@ -49,7 +49,16 @@ class WorkflowCronTests(unittest.TestCase):
         monitor = (path / "line-bot-monitor.yml").read_text(encoding="utf-8")
         odds = (path / "tw-odds-10min.yml").read_text(encoding="utf-8")
         legacy = (path / "taiwan-odds-update.yml").read_text(encoding="utf-8")
-        self.assertIn('cron: "7,17,27,37,47,57 * * * *"', monitor)
+        # Splitting :37 into its own trigger preserves the exact cadence
+        # and lets the existing occurrence perform bounded odds recovery.
+        import re
+        hourly = re.findall(r'cron: "([0-9,]+) \* \* \* \*"', monitor)
+        minutes = [int(m) for group in hourly for m in group.split(",")]
+        self.assertEqual(sorted(minutes), [7, 17, 27, 37, 47, 57])
+        self.assertIn("github.event.schedule == '37 * * * *'", monitor)
+        self.assertIn("only_if_overdue: true", monitor)
+        self.assertIn("workflow_call:", odds)
+        self.assertIn("scripts/odds_refresh_due.py", odds)
         self.assertIn('cron: "30 16 * * *"', monitor)
         self.assertIn('cron: "0 1,7,12 * * *"', monitor)
         self.assertIn('cron: "0 * * * *"', odds)
