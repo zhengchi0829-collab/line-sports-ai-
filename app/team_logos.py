@@ -55,6 +55,15 @@ TPBL_OFFICIAL_BADGES.update({
     "新竹御頂攻城獅": TPBL_OFFICIAL_BADGES["新竹御嵿攻城獅"],
 })
 
+# Exact college athletics wordmarks/marks verified by the read-only PNG probe.
+NCAA_VERIFIED_BADGES = {
+    "Mitchell Mariners": "https://upload.wikimedia.org/wikipedia/commons/b/ba/Mitchell_athletics_wmark.png",
+    "Virginia Lynchburg Dragons": "https://upload.wikimedia.org/wikipedia/commons/1/14/Vul_dragons_wordmark.png",
+    "North Central (MN) Rams": "https://upload.wikimedia.org/wikipedia/commons/2/23/Ncu_athletics_wmark.png",
+    "St. Francis (IL) Fighting Saints": "https://dxbhsrqyrr690.cloudfront.net/sidearm.nextgen.sites/stfsill.sidearmsports.com/images/logos/site/site.png",
+    "Mission Patriots": "https://dxbhsrqyrr690.cloudfront.net/sidearm.nextgen.sites/bapt.sidearmsports.com/images/logos/site/site.png",
+}
+
 # Identifiable club badge assets used only for the exact named club.
 KNOWN_BADGES = {
     "拉賈斯坦聯": "https://images.mykhel.com/webp/common_dynamic/images/common/desk/football_flags/mk-2103.png?v=1",
@@ -99,7 +108,7 @@ def _allowed_image_url(url: str) -> bool:
         return False
     try:
         parsed = urlparse(url)
-        return (parsed.scheme == "https" and parsed.hostname in SAFE_IMAGE_HOSTS
+        return (parsed.scheme == "https" and (parsed.hostname in SAFE_IMAGE_HOSTS or url in NCAA_VERIFIED_BADGES.values())
                 and parsed.port in (None, 443)
                 and not parsed.username and not parsed.password)
     except ValueError:
