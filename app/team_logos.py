@@ -40,6 +40,21 @@ SOCCER_ALIASES = {
     "科英布拉大學": "Academica de Coimbra",
     "波蒂莫內斯": "Portimonense",
 }
+# Exact team assets linked by https://tpbl.basketball/components.
+TPBL_OFFICIAL_BADGES = {
+    "臺北台新戰神": "https://assets.tpbl.basketball/frontend/_nuxt/mars.BbDWfkG6.webp",
+    "新北中信特攻": "https://assets.tpbl.basketball/frontend/_nuxt/dea.BEfNfG39.webp",
+    "新北國王": "https://assets.tpbl.basketball/frontend/_nuxt/kings.DsunMN-K.webp",
+    "桃園台啤永豐雲豹": "https://assets.tpbl.basketball/frontend/_nuxt/leopards.BGzlSG8M.webp",
+    "新竹御嵿攻城獅": "https://assets.tpbl.basketball/frontend/_nuxt/lioneers.DTfkuEJZ.webp",
+    "福爾摩沙夢想家": "https://assets.tpbl.basketball/frontend/_nuxt/dreamers.8uP5AliT.webp",
+    "高雄全家海神": "https://assets.tpbl.basketball/frontend/_nuxt/aquas.CB-Rq9NB.webp",
+}
+TPBL_OFFICIAL_BADGES.update({
+    "台北台新戰神": TPBL_OFFICIAL_BADGES["臺北台新戰神"],
+    "新竹御頂攻城獅": TPBL_OFFICIAL_BADGES["新竹御嵿攻城獅"],
+})
+
 # Identifiable club badge assets used only for the exact named club.
 KNOWN_BADGES = {
     "拉賈斯坦聯": "https://images.mykhel.com/webp/common_dynamic/images/common/desk/football_flags/mk-2103.png?v=1",
@@ -60,7 +75,7 @@ SPORTSDB_IDS = {
 # Never use arbitrary image URLs from a user-controlled query to access intranet
 # or non-image services. Unrecognized hosts simply get a local badge.
 SAFE_IMAGE_HOSTS = {
-    "a.espncdn.com", "cdn.nba.com", "www.mlbstatic.com",
+    "assets.tpbl.basketball", "a.espncdn.com", "cdn.nba.com", "www.mlbstatic.com",
     "r2.thesportsdb.com", "www.thesportsdb.com",
     "api.thesportsdb.com", "upload.wikimedia.org",
     "assets.football-logos.cc", "images.mykhel.com",
@@ -225,9 +240,12 @@ async def rendered_team_logo(client: httpx.AsyncClient, name: str,
         urls = []
         if src:
             urls.append(src)
-        known = KNOWN_BADGES.get(name)
+        known = TPBL_OFFICIAL_BADGES.get(name) or KNOWN_BADGES.get(name)
         if known and known not in urls:
-            urls.append(known)
+            if name in TPBL_OFFICIAL_BADGES:
+                urls.insert(0, known)
+            else:
+                urls.append(known)
         async def resolve_image():
             for url in urls:
                 candidate = await _fetch_image(client, url)
