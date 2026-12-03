@@ -1,47 +1,43 @@
-"""One-time public-source feasibility check. Never bypass access restrictions."""
-import re
-from urllib.request import Request, urlopen
-from urllib.error import HTTPError, URLError
+"""Read-only source validation for the multi-sport reference repair.
 
-URLS = [
-    "https://www.playsport.cc/robots.txt",
-    "https://www.playsport.cc/gamesData/result?allianceid=4&gametime=20261116",
-]
+No API quota use, no production/cache writes, no access-control bypass.
+The production fetch helper enforces robots policy and bounded reads.
+Historical/finished rows are inspected only to verify parsing, never published.
+"""
+from datetime import datetime
+import json
+from tw_playsport_fallback import (
+    TZ, PUBLIC_LEAGUES, OddsSourceError, fetch_public_league, parse_public_table,
+    TableRows,
+)
 
-
-for url in URLS:
-    print("\nSOURCE", url)
-    try:
-        req = Request(url, headers={"User-Agent": "line-sports-ai-public-source-check/1.0"})
-        with urlopen(req, timeout=16) as response:
-            content = response.read(750000)
-            html = content.decode("utf-8", errors="replace")
-            print("HTTP", response.status, "LEN", len(content), "END", response.url)
-        if "robots.txt" in url:
-            print("ROBOTS", html[:3500])
-        else:
-            for term in ("摩爾多瓦", "客3.8", "運彩盤", "賽事資訊", "1047"):
-                index = html.find(term)
-                print("MATCH", term, index)
-                if index >= 0:
-                    print("SNIPPET", re.sub(r"\s+", " ", html[max(0,index-400):index+650])[:900])
-            from tw_playsport_fallback import TableRows, groups, parse_football, TZ
-            from datetime import datetime
-            now = datetime.now(TZ)
+def main():
+    now = datetime.now(TZ)
+    results = {}
+    for league in PUBLIC_LEAGUES:
+        try:
+            url, html = fetch_public_league(now.date(), league)
             parser = TableRows()
             parser.feed(html)
-            parsed = parse_football(html, now.date(), cutoff=now)
-            print("PARSER rows:", len(parser.rows),
-                  "parsed:", {k:len(v) for k,v in parsed.items()})
-            selected = [group for group in groups(parser.rows)
-                        if group and (group[0]["id"].endswith("1047")
-                                      or group[0]["id"].endswith("1048"))]
-            for game in selected[:3]:
-                print("DEBUG_GAME", game[0]["id"], "rows", len(game))
-                for row in game[:4]:
-                    print("  CELL", [(c["class"], c["text"][:110])
-                                      for c in row["cells"]][:6])
-            for piece in re.findall(r"<table\b[^>]*>", html, flags=re.I)[:12]:
-                print("TABLE", piece[:350])
-    except (HTTPError, URLError) as exc:
-        print("FETCH_ERROR", type(exc).__name__, str(exc)[:150])
+            rows = parse_public_table(html, now.date(), source_league=league)
+            upcoming = parse_public_table(html, now.date(), cutoff=now, source_league=league)
+            all_rows = [row for games in rows.values() for row in games]
+            results[league] = {
+                "status": "parsed" if all_rows else "no_verified_rows",
+                "table_rows": len(parser.rows),
+                "verified_rows": len(all_rows),
+                "upcoming_rows": sum(map(len, upcoming.values())),
+                "paired_spreads": sum(row.get("spread") is not None for row in all_rows),
+                "paired_totals": sum(row.get("total") is not None for row in all_rows),
+                "source": url,
+            }
+        except OddsSourceError as exc:
+            results[league] = {"status": "source_unavailable", "reason": str(exc)}
+    print(json.dumps({"checked_at": now.isoformat(), "checks": results}, ensure_ascii=False))
+    # Today's NBA source must contain verified rows to establish parser feasibility.
+    return 0 if results.get("NBA", {}).get("status") == "parsed" and all(
+        value["status"] != "source_unavailable" for value in results.values()
+    ) else 1
+
+if __name__ == "__main__":
+    raise SystemExit(main())
