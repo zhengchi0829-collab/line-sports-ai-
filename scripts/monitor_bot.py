@@ -133,6 +133,27 @@ def check(base):
                     "platform_update_failed",
                     "Daily platform odds update: " +
                     str(platform.get("status")))
+    # A successful HTTP probe is not sufficient when the odds data expired.
+    # Preserve the existing 90-minute reference validity window.
+    taiwan = features.get("taiwan_odds") or {}
+    if taiwan and isinstance(started, (int, float)) and age - started > 300:
+        now = datetime.now(TZ)
+        def current_stamp(value):
+            try:
+                stamp = datetime.fromisoformat(value)
+                return (stamp.tzinfo is not None
+                        and stamp.astimezone(TZ).date() == now.date()
+                        and -300 <= (now - stamp).total_seconds() <= 5400)
+            except (TypeError, ValueError):
+                return False
+        remote_ok = (taiwan.get("remote_status") == "ok"
+                     and current_stamp(taiwan.get("remote_captured_at")))
+        official_ok = (taiwan.get("official_status") == "ok"
+                       and current_stamp(taiwan.get("official_captured_at")))
+        if not (remote_ok or official_ok):
+            raise MonitorError("taiwan_odds_unverified",
+                               "Taiwan odds source is stale or unverified: " +
+                               str(taiwan.get("remote_status", "missing")))
     richmenu = features.get("richmenu") or {}
     if richmenu.get("action_count") == 0:
         raise MonitorError("richmenu_missing", "LINE rich menu has no actions", True)
