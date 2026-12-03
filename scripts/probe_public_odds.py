@@ -37,32 +37,5 @@ def main():
     return 0 if nba_ok and checks.get("足球", {}).get("status") == "parsed" and all(
         value["status"] != "source_unavailable" for value in checks.values()) else 1
 
-
-
-def verify_tpbl_images():
-    # Direct, bounded image checks only for the official league asset URLs.
-    import ast
-    from pathlib import Path
-    from urllib.request import Request, urlopen
-    module = ast.parse((Path(__file__).resolve().parents[1] / "app/team_logos.py").read_text())
-    assignment = next(n for n in module.body if isinstance(n, ast.Assign)
-                      and any(isinstance(t, ast.Name) and t.id == "TPBL_OFFICIAL_BADGES" for t in n.targets))
-    assets = ast.literal_eval(assignment.value)
-    ok = 0
-    for name, url in assets.items():
-        try:
-            with urlopen(Request(url, headers={"User-Agent": "line-sports-ai-logo-validation/1.0"}), timeout=6) as response:
-                data = response.read(1800001)
-                valid = (response.url == url and response.status == 200
-                         and 60 <= len(data) <= 1800000
-                         and data[:4] == b"RIFF" and data[8:12] == b"WEBP")
-                ok += int(valid)
-                print("TPBL_LOGO", name, "valid" if valid else "invalid")
-        except Exception as exc:
-            print("TPBL_LOGO", name, type(exc).__name__)
-    print("TPBL_LOGO_VALIDATED", ok, len(assets))
-    return 0 if ok == len(assets) else 1
-
-
 if __name__ == "__main__":
-    raise SystemExit(verify_tpbl_images())
+    raise SystemExit(main())
