@@ -26,9 +26,22 @@ jobs:
       - uses: actions/checkout@v4
       - name: Read third-party public sports-odds reference and validate source
         run: |
-          python3 -m scripts.tw_playsport_fallback \
-            --out "$RUNNER_TEMP/tw_third_party_odds.json" \
-            --status "$RUNNER_TEMP/tw_hourly_status.json"
+          set -eu
+          refresh() {
+            python3 -m scripts.tw_playsport_fallback \
+              --out "$RUNNER_TEMP/tw_third_party_odds.json" \
+              --status "$RUNNER_TEMP/tw_hourly_status.json"
+          }
+          if ! refresh; then
+            # One bounded retry only for transient network/source failures.
+            # Do not retry explicit access refusals, robots blocks or empty markets.
+            if python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if "SOURCE_NETWORK_URLError" in str(s) or "SOURCE_NETWORK_TimeoutError" in str(s) else 1)' "$RUNNER_TEMP/tw_hourly_status.json"; then
+              sleep 15
+              refresh
+            else
+              exit 1
+            fi
+          fi
       - name: Update independent odds-data branch without restarting Render
         run: |
           set -eu
