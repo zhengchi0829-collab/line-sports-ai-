@@ -4,7 +4,7 @@ No API quota use, no production/cache writes, no access-control bypass.
 The production fetch helper enforces robots policy and bounded reads.
 Historical/finished rows are inspected only to verify parsing, never published.
 """
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 from tw_playsport_fallback import (
     TZ, PUBLIC_LEAGUES, OddsSourceError, fetch_public_league, parse_public_table,
@@ -45,6 +45,25 @@ def main():
             }
         except OddsSourceError as exc:
             results[league] = {"status": "source_unavailable", "reason": str(exc)}
+    # Today's NBA games may all be completed; finished results only show
+    # winning-side prices. Inspect tomorrow's public source separately,
+    # without publishing tomorrow's prices into today's cache.
+    try:
+        day = now.date() + timedelta(days=1)
+        url, html = fetch_public_league(day, "NBA")
+        parser = TableRows()
+        parser.feed(html)
+        for row in parser.rows[:14]:
+            print("NBA_NEXT_SCHEMA", json.dumps({
+                "id": row["id"], "class": row["class"],
+                "cells": [{"class": cell["class"], "text": cell["text"][:80]}
+                          for cell in row["cells"][:12]]
+            }, ensure_ascii=False))
+        parsed = parse_public_table(html, day, cutoff=now, source_league="NBA")
+        print("NBA_NEXT_CHECK", json.dumps({"day": day.isoformat(),
+              "table_rows": len(parser.rows), "verified_rows": sum(map(len, parsed.values()))}, ensure_ascii=False))
+    except OddsSourceError as exc:
+        print("NBA_NEXT_UNAVAILABLE", str(exc))
     print(json.dumps({"checked_at": now.isoformat(), "checks": results}, ensure_ascii=False))
     # Today's NBA source must contain verified rows to establish parser feasibility.
     return 0 if results.get("NBA", {}).get("status") == "parsed" and all(
