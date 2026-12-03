@@ -21,6 +21,18 @@ def main():
             parser.feed(html)
             rows = parse_public_table(html, now.date(), source_league=league)
             upcoming = parse_public_table(html, now.date(), cutoff=now, source_league=league)
+            if league == "NBA" and not rows:
+                # Report only a bounded sample of table structure to diagnose
+                # the parser; never publish these cells as a verified snapshot.
+                import re
+                for row in parser.rows[:12]:
+                    print("NBA_SCHEMA", json.dumps({
+                        "id": row["id"], "class": row["class"],
+                        "cells": [{"class": cell["class"],
+                                   "text": cell["text"][:80]}
+                                  for cell in row["cells"][:12]]
+                    }, ensure_ascii=False))
+                print("NBA_TABLE", re.findall(r"<table\b[^>]*>", html, re.I)[:4])
             all_rows = [row for games in rows.values() for row in games]
             results[league] = {
                 "status": "parsed" if all_rows else "no_verified_rows",
