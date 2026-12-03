@@ -152,6 +152,20 @@ def parse_time(raw):
     except ValueError:
         return None
 
+def third_party_league_valid(snapshot, league, day):
+    """Require explicit provenance for added non-football sources."""
+    soccer = {"足球", "英超", "西甲", "德甲", "義甲", "法甲", "歐冠"}
+    alliance = 4 if league in soccer else {"NBA": 3, "MLB": 1}.get(league)
+    if alliance is None:
+        return False
+    expected = ("https://www.playsport.cc/gamesData/result?"
+                f"allianceid={alliance}&gametime=" + day.replace("-", ""))
+    sources = snapshot.get("league_sources")
+    if isinstance(sources, dict):
+        return sources.get(league) == expected
+    return alliance == 4 and snapshot.get("source_url") == expected
+
+
 def verified_taiwan_rows(rows, date):
     """Exclude missing-date, unrelated-day, and empty quotes from TW displays."""
     verified = []
@@ -901,6 +915,7 @@ class OddsGateway:
                                 name: verified_taiwan_rows(rows, day)
                                 for name, rows in raw_leagues.items()
                                 if name in JSPORTS and isinstance(rows, list)
+                                and third_party_league_valid(data, name, day)
                             }
                             count = sum(map(len, valid.values()))
                             if count:
@@ -1026,6 +1041,8 @@ class OddsGateway:
                     candidate.get("capture_method") == "third_party_playsport"
                     and candidate.get("source_url") == third_url)
                 if candidate.get("source_url") != official_url and not is_third_party:
+                    continue
+                if is_third_party and not third_party_league_valid(candidate, league, day):
                     continue
                 captured = parse_time(candidate.get("captured_at"))
                 if captured is None or captured.strftime("%Y-%m-%d") != day:
