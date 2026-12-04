@@ -208,5 +208,6 @@ if __name__ == "__main__":
     args.add_argument("--base", default=BASE)
     args.add_argument("--report", type=Path, required=True)
     args.add_argument("--diagnostics", type=Path)
+    args.add_argument("--attempts", type=int, choices=(1, 2, 3), default=3)
     opt = args.parse_args()
-    sys.exit(run(opt.base, opt.report, diagnostics=opt.diagnostics))
+    sys.exit(run(opt.base, opt.report, max_attempts=opt.attempts, diagnostics=opt.diagnostics))
