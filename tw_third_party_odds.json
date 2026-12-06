@@ -1,6 +1,6 @@
 {
   "day": "2026-12-07",
-  "captured_at": "2026-12-07T04:56:08.868757+08:00",
+  "captured_at": "2026-12-07T04:58:40.900579+08:00",
   "source_url": "https://www.playsport.cc/gamesData/result?allianceid=4&gametime=20261207",
   "league_sources": {
     "足球": "https://www.playsport.cc/gamesData/result?allianceid=4&gametime=20261207",
@@ -96,9 +96,9 @@
         "spread": null,
         "spread_home_price": null,
         "spread_away_price": null,
-        "total": 3.5,
-        "over_price": 1.96,
-        "under_price": 1.5
+        "total": 2.5,
+        "over_price": 1.4,
+        "under_price": 2.2
       },
       {
         "event_id": "1153",
@@ -195,8 +195,8 @@
         "away": "BG巴吞聯",
         "home": "PT巴蜀",
         "start": "2026-12-07T20:00:00+08:00",
-        "away_price": 2.65,
-        "home_price": 1.9,
+        "away_price": 2.6,
+        "home_price": 2.0,
         "draw_price": 2.8,
         "spread": null,
         "spread_home_price": null,
