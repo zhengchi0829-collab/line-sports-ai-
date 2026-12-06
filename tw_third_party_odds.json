@@ -1,6 +1,6 @@
 {
   "day": "2026-12-06",
-  "captured_at": "2026-12-06T11:28:30.165005+08:00",
+  "captured_at": "2026-12-06T11:35:03.460515+08:00",
   "source_url": "https://www.playsport.cc/gamesData/result?allianceid=4&gametime=20261206",
   "league_sources": {
     "足球": "https://www.playsport.cc/gamesData/result?allianceid=4&gametime=20261206",
@@ -26,8 +26,8 @@
         "spread_home_price": null,
         "spread_away_price": null,
         "total": 2.5,
-        "over_price": 1.62,
-        "under_price": 1.82
+        "over_price": 1.65,
+        "under_price": 1.78
       },
       {
         "event_id": "1325",
@@ -49,7 +49,7 @@
         "away": "神戶勝利船",
         "home": "廣島三箭",
         "start": "2026-12-06T13:00:00+08:00",
-        "away_price": 3.0,
+        "away_price": 2.95,
         "home_price": 1.8,
         "draw_price": 3.25,
         "spread": null,
@@ -274,9 +274,9 @@
         "away": "岡山綠雉",
         "home": "町田澤維亞",
         "start": "2026-12-06T15:00:00+08:00",
-        "away_price": 4.25,
-        "home_price": 1.55,
-        "draw_price": 3.15,
+        "away_price": 4.4,
+        "home_price": 1.5,
+        "draw_price": 3.2,
         "spread": null,
         "spread_home_price": null,
         "spread_away_price": null,
@@ -386,8 +386,8 @@
         "spread_home_price": null,
         "spread_away_price": null,
         "total": 2.5,
-        "over_price": 1.85,
-        "under_price": 1.6
+        "over_price": 1.88,
+        "under_price": 1.56
       },
       {
         "event_id": "1050",
@@ -401,8 +401,8 @@
         "spread_home_price": null,
         "spread_away_price": null,
         "total": 2.5,
-        "over_price": 1.55,
-        "under_price": 1.9
+        "over_price": 1.56,
+        "under_price": 1.88
       },
       {
         "event_id": "1056",
@@ -1512,9 +1512,9 @@
         "spread": null,
         "spread_home_price": null,
         "spread_away_price": null,
-        "total": 2.5,
-        "over_price": 1.36,
-        "under_price": 2.28
+        "total": 3.5,
+        "over_price": 1.9,
+        "under_price": 1.55
       }
     ],
     "西甲": [
@@ -1544,9 +1544,9 @@
         "spread": null,
         "spread_home_price": null,
         "spread_away_price": null,
-        "total": 2.5,
-        "over_price": 1.35,
-        "under_price": 2.3
+        "total": 3.5,
+        "over_price": 1.9,
+        "under_price": 1.55
       }
     ],
     "法甲": [
@@ -1606,7 +1606,7 @@
         "start": "2026-12-06T22:30:00+08:00",
         "away_price": 1.45,
         "home_price": 4.15,
-        "draw_price": 3.55,
+        "draw_price": 3.6,
         "spread": null,
         "spread_home_price": null,
         "spread_away_price": null,
