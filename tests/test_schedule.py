@@ -49,13 +49,16 @@ class WorkflowCronTests(unittest.TestCase):
         monitor = (path / "line-bot-monitor.yml").read_text(encoding="utf-8")
         odds = (path / "tw-odds-10min.yml").read_text(encoding="utf-8")
         legacy = (path / "taiwan-odds-update.yml").read_text(encoding="utf-8")
-        # Splitting :37 into its own trigger preserves the exact cadence
-        # and lets the existing occurrence perform bounded odds recovery.
+        # Preserve the exact cadence; no single cron occurrence is required
+        # for overdue recovery.
         import re
         hourly = re.findall(r'cron: "([0-9,]+) \* \* \* \*"', monitor)
         minutes = [int(m) for group in hourly for m in group.split(",")]
         self.assertEqual(sorted(minutes), [7, 17, 27, 37, 47, 57])
-        self.assertIn("github.event.schedule == '37 * * * *'", monitor)
+        recovery = monitor.split("\n  overdue-odds-recovery:", 1)[1]
+        self.assertIn("if: github.ref == 'refs/heads/main'\n", recovery)
+        self.assertNotIn("github.event.schedule", recovery)
+        self.assertNotIn("github.event_name", recovery)
         self.assertIn("only_if_overdue: true", monitor)
         self.assertIn("needs: overdue-odds-recovery", monitor)
         self.assertIn("if: always() && !cancelled()", monitor)
