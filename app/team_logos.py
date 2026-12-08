@@ -181,7 +181,12 @@ async def _fetch_image(client: httpx.AsyncClient, url: str) -> bytes | None:
             return None
         content_type = response.headers.get("content-type", "").split(";")[0].lower()
         if not (content_type.startswith("image/") or
-                content_type == "application/octet-stream"):
+                content_type == "application/octet-stream" or
+                (content_type == "binary/octet-stream"
+                 and parsed.hostname == "assets.tpbl.basketball"
+                 and parsed.path.lower().endswith(".webp")
+                 and response.content[:4] == b"RIFF"
+                 and response.content[8:12] == b"WEBP")):
             return None
         if len(response.content) > 1_800_000 or len(response.content) < 60:
             return None

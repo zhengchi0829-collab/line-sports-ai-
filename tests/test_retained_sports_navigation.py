@@ -108,6 +108,38 @@ class RetainedSportsNavigationTests(unittest.TestCase):
 
 
 class RetainedControllerTests(unittest.IsolatedAsyncioTestCase):
+    async def test_tpbl_binary_octet_stream_webp_is_rendered_safely(self):
+        import io
+        from PIL import Image
+        from app.team_logos import _fetch_image, TPBL_OFFICIAL_BADGES
+
+        image = Image.new("RGB", (64, 64), "red")
+        raw = io.BytesIO()
+        image.save(raw, format="WEBP", lossless=True)
+        payload = raw.getvalue()
+        # Ensure the fixture exceeds the production minimum byte limit.
+        if len(payload) < 60:
+            for i in range(64):
+                image.putpixel((i, i), (i, 255-i, i*3))
+            raw = io.BytesIO()
+            image.save(raw, format="WEBP", lossless=True)
+            payload = raw.getvalue()
+        url = next(iter(TPBL_OFFICIAL_BADGES.values()))
+        async with httpx.AsyncClient(transport=httpx.MockTransport(
+                lambda req: httpx.Response(200, content=payload,
+                    headers={"Content-Type": "binary/octet-stream"}))) as client:
+            rendered = await _fetch_image(client, url)
+            self.assertIsNotNone(rendered)
+            with Image.open(io.BytesIO(rendered)) as output:
+                self.assertEqual(output.size, (128, 128))
+                self.assertEqual(output.format, "PNG")
+            self.assertIsNone(await _fetch_image(client, "https://example.com/logo.webp"))
+        async with httpx.AsyncClient(transport=httpx.MockTransport(
+                lambda req: httpx.Response(200, content=b"not an image" * 20,
+                    headers={"Content-Type": "binary/octet-stream"}))) as client:
+            self.assertIsNone(await _fetch_image(client, url))
+
+
     async def test_analysis_odds_and_sports_only_commands(self):
         async with httpx.AsyncClient(transport=httpx.MockTransport(
                 lambda req: httpx.Response(503))) as client:
