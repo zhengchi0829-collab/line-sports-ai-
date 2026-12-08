@@ -27,8 +27,8 @@ concurrency:
 
 jobs:
   monitor:
-    # The :37 refresh must finish before judging the production cache.
-    # Other scheduled runs still monitor when the refresh job is skipped.
+    # Every existing main-branch monitor can recover overdue public data.
+    # The due guard and shared concurrency prevent unnecessary source requests.
     needs: overdue-odds-recovery
     if: always() && !cancelled()
     runs-on: ubuntu-latest
@@ -94,9 +94,10 @@ jobs:
         run: exit 1
 
   overdue-odds-recovery:
-    # Reuse one existing hourly monitor occurrence, not a new polling schedule.
-    # Same refresh concurrency group; no Render restart or paid odds request.
-    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.event.schedule == '37 * * * *'
+    # GitHub may delay or drop any particular cron occurrence. Use every
+    # existing main-branch monitor, including manual and repair pushes.
+    # The reusable workflow checks cache age before requesting the source.
+    if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/tw-odds-10min.yml
     with:
       only_if_overdue: true
