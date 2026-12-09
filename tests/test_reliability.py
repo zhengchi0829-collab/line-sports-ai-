@@ -656,6 +656,15 @@ class TeamDisplayCoverageTests(unittest.TestCase):
             "Massachusetts Minutemen": "麻薩諸塞民兵",
             "Oakwood Ambassadors": "橡木大學大使",
             "Wichita Turbo Tubs": "威奇托渦輪浴桶",
+            "Bluefield Ramblin' Rams": "藍菲爾德漫遊公羊",
+            "Justice Lions": "賈斯蒂斯獅子",
+            "Nelson American Indian Warriors": "尼爾森美洲原住民勇士",
+            "Rhode Island College Anchormen": "羅德島學院錨手",
+            "Spalding Pelicans": "史帕丁鵜鶘",
+            "UMass Lowell River Hawks": "麻薩諸塞大學洛厄爾分校河鷹",
+            "Voorhees Tigers": "沃里斯老虎",
+            "Western Oregon Wolves": "西奧勒岡狼隊",
+            "Wheaton (MA) WHEATON (MA)": "惠頓學院（麻薩諸塞州）",
         }
         for original, translated in cases.items():
             with self.subTest(original=original):
