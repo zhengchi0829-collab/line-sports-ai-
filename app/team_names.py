@@ -756,6 +756,27 @@ EXTRA_TEAMS_ZH.update({
     "Western Kentucky Hilltoppers": "西肯塔基山頂人",
 })
 
+# Display-only translations of exact provider identities observed in production.
+EXTRA_TEAMS_ZH.update({
+    "Apprentice School Builders": "學徒學校建造者",
+    "Arkansas Baptist Buffaloes": "阿肯色浸信會野牛",
+    "Barry Buccaneers": "巴里大學海盜",
+    "Bethesda Flames": "貝塞斯達火焰",
+    "Bob Jones Bruins": "鮑勃瓊斯棕熊",
+    "Bryant & Stratton-Albany Bobcats": "布萊恩特與史特拉頓奧爾巴尼山貓",
+    "Bryant & Stratton-Syracuse Bobcats": "布萊恩特與史特拉頓雪城山貓",
+    "Cornerstone CORNERSTNE": "基石大學",
+    "Defiance Yellow Jackets": "迪法恩斯黃蜂",
+    "Evergreen State Geoducks": "長青州立象拔蚌",
+    "Grace (CA) Talons": "恩典學院（加州）利爪",
+    "Hardin Simmons Cowboys": "哈丁西蒙斯牛仔",
+    "Hawaiʻi Hilo Vulcans": "夏威夷希洛火神",
+    "Johnson & Wales Griffins": "約翰遜與威爾斯獅鷲",
+    "Massachusetts Minutemen": "麻薩諸塞民兵",
+    "Oakwood Ambassadors": "橡木大學大使",
+    "Wichita Turbo Tubs": "威奇托渦輪浴桶",
+})
+
 _ALL = {**SOCCER_ZH, **BASKETBALL_ZH, **BASEBALL_ZH, **EXTRA_TEAMS_ZH}
 
 def _key(value: str) -> str:
