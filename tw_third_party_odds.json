@@ -1,6 +1,6 @@
 {
   "day": "2026-12-09",
-  "captured_at": "2026-12-09T06:26:08.356849+08:00",
+  "captured_at": "2026-12-09T08:23:25.071004+08:00",
   "source_url": "https://www.playsport.cc/gamesData/result?allianceid=4&gametime=20261209",
   "league_sources": {
     "足球": "https://www.playsport.cc/gamesData/result?allianceid=4&gametime=20261209",
@@ -11,34 +11,19 @@
   "leagues": {
     "足球": [
       {
-        "event_id": "1089",
-        "away": "利馬聯",
-        "home": "秘魯體育大學",
-        "start": "2026-12-09T07:00:00+08:00",
-        "away_price": 3.05,
-        "home_price": 1.9,
-        "draw_price": 2.65,
-        "spread": null,
-        "spread_home_price": null,
-        "spread_away_price": null,
-        "total": 2.5,
-        "over_price": 2.2,
-        "under_price": 1.4
-      },
-      {
         "event_id": "1097",
         "away": "卡利體育",
         "home": "百萬富翁",
         "start": "2026-12-09T09:15:00+08:00",
-        "away_price": 4.65,
+        "away_price": 4.7,
         "home_price": 1.45,
-        "draw_price": 3.15,
+        "draw_price": 3.1,
         "spread": null,
         "spread_home_price": null,
         "spread_away_price": null,
         "total": 2.5,
-        "over_price": 1.93,
-        "under_price": 1.53
+        "over_price": 1.96,
+        "under_price": 1.5
       },
       {
         "event_id": "1104",
@@ -52,8 +37,8 @@
         "spread_home_price": null,
         "spread_away_price": null,
         "total": 2.5,
-        "over_price": 1.75,
-        "under_price": 1.68
+        "over_price": 1.73,
+        "under_price": 1.7
       },
       {
         "event_id": "1141",
@@ -90,8 +75,8 @@
         "away": "浦和紅鑽",
         "home": "大阪飛腳",
         "start": "2026-12-09T17:00:00+08:00",
-        "away_price": 2.3,
-        "home_price": 2.2,
+        "away_price": 2.35,
+        "home_price": 2.15,
         "draw_price": 2.95,
         "spread": null,
         "spread_home_price": null,
@@ -210,9 +195,9 @@
         "away": "FC東京",
         "home": "橫濱FC",
         "start": "2026-12-09T18:00:00+08:00",
-        "away_price": 1.4,
-        "home_price": 4.3,
-        "draw_price": 3.45,
+        "away_price": 1.45,
+        "home_price": 4.2,
+        "draw_price": 3.4,
         "spread": null,
         "spread_home_price": null,
         "spread_away_price": null,
@@ -270,9 +255,9 @@
         "away": "迦樓羅亞克薩",
         "home": "楠榜巴揚卡拉警察",
         "start": "2026-12-09T20:00:00+08:00",
-        "away_price": 3.25,
+        "away_price": 3.2,
         "home_price": 1.6,
-        "draw_price": 3.2,
+        "draw_price": 3.15,
         "spread": null,
         "spread_home_price": null,
         "spread_away_price": null,
@@ -358,27 +343,12 @@
     ],
     "NBA": [
       {
-        "event_id": "1001",
-        "away": "塞爾提",
-        "home": "老鷹",
-        "start": "2026-12-09T08:00:00+08:00",
-        "away_price": 1.38,
-        "home_price": 2.25,
-        "draw_price": null,
-        "spread": 5.5,
-        "spread_home_price": 1.68,
-        "spread_away_price": 1.75,
-        "total": 217.5,
-        "over_price": 1.68,
-        "under_price": 1.75
-      },
-      {
         "event_id": "1002",
         "away": "馬刺",
         "home": "灰熊",
         "start": "2026-12-09T10:30:00+08:00",
-        "away_price": 1.16,
-        "home_price": 3.2,
+        "away_price": 1.18,
+        "home_price": 3.1,
         "draw_price": null,
         "spread": 9.5,
         "spread_home_price": 1.76,
