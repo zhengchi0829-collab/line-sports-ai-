@@ -67,3 +67,27 @@ try:
     print("MLB_SOURCE_AUDIT "+json.dumps(result,ensure_ascii=False))
 except Exception as exc:
     print("MLB_SOURCE_AUDIT "+json.dumps({"error":type(exc).__name__,"http":getattr(exc,"code",None)}))
+
+# Exercise the identical deployed analysis module, not just the upstream source.
+import sys, subprocess, asyncio, pathlib, hashlib
+try:
+    import httpx
+except ImportError:
+    subprocess.check_call([sys.executable,"-m","pip","install","--disable-pip-version-check","httpx>=0.27,<1"])
+    import httpx
+sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]))
+from app.baseball_analysis import verified_baseball_analysis, UNAVAILABLE
+async def model_check():
+    if not regular or not exhibition:
+        raise RuntimeError("required actual fixture missing")
+    async with httpx.AsyncClient() as client:
+        regular_pair=pair(regular)
+        result=await verified_baseball_analysis(client,"MLB",regular_pair[0]["name"],regular_pair[1]["name"],as_of=date.fromisoformat(regular["officialDate"]))
+        exhibit_pair=pair(exhibition)
+        blocked=await verified_baseball_analysis(client,"MLB",exhibit_pair[0]["name"],exhibit_pair[1]["name"],as_of=date.fromisoformat(exhibition["officialDate"]))
+    metrics=result[3] or {}
+    evidence={"module_sha256":hashlib.sha256((pathlib.Path(__file__).resolve().parents[1]/"app/baseball_analysis.py").read_bytes()).hexdigest(),"regular_form_available":result!=UNAVAILABLE,"form_games":metrics.get("form_games"),"both_rosters_present":result[1].count("目前登錄球員（非確定先發）") == 2,"total_model_present":metrics.get("total") is not None,"handicap_model_present":metrics.get("handicap") is not None,"expected_total_present":metrics.get("expected_total") is not None,"exhibition_unverified":blocked==UNAVAILABLE}
+    print("MLB_MODEL_AUDIT "+json.dumps(evidence,ensure_ascii=False))
+    if not all([evidence["regular_form_available"],evidence["form_games"]==5,evidence["both_rosters_present"],evidence["total_model_present"],evidence["handicap_model_present"],evidence["expected_total_present"],evidence["exhibition_unverified"]]):
+        raise AssertionError("model or exhibition safety check failed")
+asyncio.run(model_check())
