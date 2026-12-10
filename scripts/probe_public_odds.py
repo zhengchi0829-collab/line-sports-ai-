@@ -8,7 +8,7 @@ def get(path):
 for attempt in range(20):
  try:
   h=get("/health")
-  if h.get("commit","").startswith("7305d708"):
+  if h.get("commit","").startswith("49cccbe9"):
    f=get("/health/features")
    b=f.get("background_refresh",{})
    if b.get("last_fixture_refresh_epoch") and b.get("source_successes"):
