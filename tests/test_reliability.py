@@ -403,6 +403,49 @@ class AsyncTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(calls), 1)
             await store.close()
 
+    async def test_scheduled_refresh_retries_only_transient_sources(self):
+        from unittest.mock import patch
+        async with httpx.AsyncClient() as client:
+            store = Fixtures(client)
+            store.specs = lambda *args: [(name, "https://example.com", {}, "openliga")
+                                          for name in ("good", "temporary", "limited", "blocked")]
+            good_game = Game("one", "soccer", "L", NOW, "A", "B")
+            retry_game = Game("two", "soccer", "L", NOW, "C", "D")
+            calls = []
+            async def source(name, *args):
+                calls.append(name)
+                if name == "good":
+                    return [good_game], None
+                if name == "temporary":
+                    return (([retry_game], None) if calls.count(name) > 1
+                            else ([], name + ":ConnectTimeout"))
+                return [], name + (":http_429" if name == "limited" else ":http_403")
+            store.source = source
+            with patch("app.reliability.asyncio.sleep", new_callable=AsyncMock) as sleep:
+                result = await store.refresh("soccer", retry_transient=True)
+                sleep.assert_awaited_once_with(31)
+            self.assertEqual(calls.count("temporary"), 2)
+            self.assertEqual(calls.count("good"), 1)
+            self.assertEqual(calls.count("limited"), 1)
+            self.assertEqual(calls.count("blocked"), 1)
+            self.assertEqual(result.successes, 2)
+            self.assertEqual(len(result.games), 2)
+            self.assertEqual(len(result.errors), 2)
+            await store.close()
+
+    async def test_scheduled_transient_retry_is_bounded_and_failure_retained(self):
+        from unittest.mock import patch
+        async with httpx.AsyncClient() as client:
+            store = Fixtures(client)
+            store.specs = lambda *args: [("temp", "https://example.com", {}, "openliga")]
+            store.source = AsyncMock(return_value=([], "temp:ConnectTimeout"))
+            with patch("app.reliability.asyncio.sleep", new_callable=AsyncMock):
+                result = await store.refresh("soccer", retry_transient=True)
+            self.assertEqual(store.source.await_count, 2)
+            self.assertEqual(result.errors, ["temp:ConnectTimeout"])
+            self.assertEqual(result.successes, 0)
+            await store.close()
+
     async def test_rate_limit_is_respected(self):
         calls = []
         def handler(req):
