@@ -790,6 +790,12 @@ EXTRA_TEAMS_ZH.update({
     "Wheaton (MA) WHEATON (MA)": "惠頓學院（麻薩諸塞州）",
 })
 
+# Exact provider display aliases observed on 2026-12-10.
+EXTRA_TEAMS_ZH.update({
+    "Cumberland Phoenix": "坎伯蘭大學鳳凰",
+    "Kentucky Christian Knights": "肯塔基基督教大學騎士",
+})
+
 _ALL = {**SOCCER_ZH, **BASKETBALL_ZH, **BASEBALL_ZH, **EXTRA_TEAMS_ZH}
 
 def _key(value: str) -> str:

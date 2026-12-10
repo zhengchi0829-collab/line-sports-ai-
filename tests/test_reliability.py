@@ -665,6 +665,8 @@ class TeamDisplayCoverageTests(unittest.TestCase):
             "Voorhees Tigers": "沃里斯老虎",
             "Western Oregon Wolves": "西奧勒岡狼隊",
             "Wheaton (MA) WHEATON (MA)": "惠頓學院（麻薩諸塞州）",
+            "Cumberland Phoenix": "坎伯蘭大學鳳凰",
+            "Kentucky Christian Knights": "肯塔基基督教大學騎士",
         }
         for original, translated in cases.items():
             with self.subTest(original=original):
