@@ -1,6 +1,6 @@
 {
   "day": "2026-12-10",
-  "captured_at": "2026-12-10T11:47:10.194962+08:00",
+  "captured_at": "2026-12-10T13:56:12.790274+08:00",
   "source_url": "https://www.playsport.cc/gamesData/result?allianceid=4&gametime=20261210",
   "league_sources": {
     "足球": "https://www.playsport.cc/gamesData/result?allianceid=4&gametime=20261210"
@@ -14,9 +14,9 @@
         "away": "德里體育",
         "home": "喀拉拉爆破手",
         "start": "2026-12-10T19:30:00+08:00",
-        "away_price": 3.1,
-        "home_price": 1.7,
-        "draw_price": 3.05,
+        "away_price": 2.95,
+        "home_price": 1.75,
+        "draw_price": 3.1,
         "spread": null,
         "spread_home_price": null,
         "spread_away_price": null,
@@ -44,9 +44,9 @@
         "away": "阿爾利雅德",
         "home": "艾卜哈",
         "start": "2026-12-10T20:30:00+08:00",
-        "away_price": 2.55,
-        "home_price": 2.0,
-        "draw_price": 3.0,
+        "away_price": 2.5,
+        "home_price": 2.05,
+        "draw_price": 2.95,
         "spread": null,
         "spread_home_price": null,
         "spread_away_price": null,
@@ -105,14 +105,14 @@
         "home": "艾斯尤特石油",
         "start": "2026-12-10T23:00:00+08:00",
         "away_price": 1.7,
-        "home_price": 3.45,
-        "draw_price": 2.7,
+        "home_price": 3.6,
+        "draw_price": 2.6,
         "spread": null,
         "spread_home_price": null,
         "spread_away_price": null,
         "total": 2.5,
-        "over_price": 2.1,
-        "under_price": 1.43
+        "over_price": 2.2,
+        "under_price": 1.4
       },
       {
         "event_id": "1191",
