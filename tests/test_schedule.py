@@ -72,5 +72,6 @@ class WorkflowCronTests(unittest.TestCase):
         self.assertIn("scripts/odds_refresh_due.py", odds)
         self.assertIn('cron: "30 16 * * *"', monitor)
         self.assertIn('cron: "0 1,7,12 * * *"', monitor)
-        self.assertIn('cron: "0 * * * *"', odds)
+        self.assertIn('cron: "13 * * * *"', odds)
+        self.assertNotIn('cron: "0 * * * *"', odds)
         self.assertNotIn('cron:', legacy)
