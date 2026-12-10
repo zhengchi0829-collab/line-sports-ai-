@@ -12,7 +12,7 @@ class Links(HTMLParser):
   if tag=="img":
    src=a.get("src") or a.get("data-src") or ""
    alt=a.get("alt") or ""
-   if src and re.search(r"logo|brand|badge|wordmark|mascot|ram|bearcat|phoenix|knight|lion|warrior",src+" "+alt,re.I):
+   if src and re.search(r"logo|brand|badge|wordmark|mascot|ram|bearcat|phoenix|knight|lion|warrior|nelson|sagu",src+" "+alt,re.I):
     self.images.append((src,alt[:100]))
   if tag=="meta" and a.get("property")=="og:image": self.images.append((a.get("content",""),"og:image"))
 def read(url,lim):
@@ -25,10 +25,10 @@ def audit(pair):
   if len(body)>4_000_000: return {"name":name,"error":"page too large"}
   p=Links();p.feed(body.decode("utf-8","replace"))
   out=[]
-  for src,alt in list(dict.fromkeys(p.images))[:15]:
+  for src,alt in list(dict.fromkeys(p.images))[:40]:
    u=urljoin(url,src)
    if not u.startswith("https://"):continue
-   if not re.search(r"logo|brand|badge|wordmark|mascot|brescia",src+" "+alt,re.I) and alt!="og:image": continue
+   if not re.search(r"logo|brand|badge|wordmark|mascot|nelson|sagu",src+" "+alt,re.I) and alt!="og:image": continue
    try:
     target,mime,blob=read(u,1800000)
     sig="png" if blob.startswith(b"\x89PNG\r\n\x1a\n") else "jpeg" if blob.startswith(b"\xff\xd8") else "webp" if blob[:4]==b"RIFF" and blob[8:12]==b"WEBP" else "other"
@@ -36,11 +36,15 @@ def audit(pair):
    except Exception as e: out.append({"url":u,"alt":alt,"error":type(e).__name__})
   return {"name":name,"page":url,"assets":out}
  except Exception as e:return {"name":name,"error":type(e).__name__}
-sites={"Brescia Bearcats":"https://gocumberlandathletics.com/sports/mens-basketball/stats/2026-27/brescia-university-ky-/boxscore/15950","Brescia opponent official":"https://gomocs.com/sports/mens-basketball/stats/2026-27/brescia/boxscore/18561"}
+sites={"Nelson American Indian Warriors":"https://nauathletics.com/sports/mens-basketball/schedule/2026-27","Nelson NCCAA member":"https://thenccaa.org/sports/2017/7/7/SAGU_American_Indian_College.aspx"}
 with ThreadPoolExecutor(max_workers=3) as pool:
  for item in pool.map(audit,sites.items()):print(json.dumps(item,ensure_ascii=False))
 from urllib.parse import urlencode
 from struct import unpack
+try:
+ _,_,blob=read("https://thenccaa.org/common/controls/image_handler.aspx?thumb_id=0&image_path=/images/2026/5/27/Mascot.png",1800000)
+ print("NELSON_DIMENSIONS",unpack(">II",blob[16:24]))
+except Exception as e: print("NELSON_DIMENSIONS",type(e).__name__)
 def live(pair):
  name,src=pair
  try:
