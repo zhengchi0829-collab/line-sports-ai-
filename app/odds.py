@@ -920,9 +920,23 @@ class OddsGateway:
                             count = sum(map(len, valid.values()))
                             if count:
                                 data["leagues"] = valid
-                                self.tw_remote = data
-                                state.update(status="ok", count=count,
-                                             captured_at=stamp.isoformat())
+                                previous = self.tw_remote
+                                previous_stamp = parse_time(previous.get("captured_at"))
+                                # GitHub's CDN can briefly serve an older commit.
+                                # Never replace a newer, already verified same-day
+                                # cache with an older response, or reset its age.
+                                if (previous.get("day") == day
+                                        and previous_stamp is not None
+                                        and timedelta(minutes=-5) <= now - previous_stamp <= timedelta(minutes=90)
+                                        and previous_stamp > stamp):
+                                    state.update(status="ok",
+                                                 count=sum(len(rows) for rows in previous["leagues"].values()),
+                                                 captured_at=previous_stamp.isoformat(),
+                                                 refresh_status="older_snapshot_ignored")
+                                else:
+                                    self.tw_remote = data
+                                    state.update(status="ok", count=count,
+                                                 captured_at=stamp.isoformat())
                             else:
                                 state["status"] = "no_verified_events"
             except (httpx.HTTPError, TimeoutError) as exc:
