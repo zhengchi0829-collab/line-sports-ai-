@@ -2,8 +2,9 @@ name: Taiwan Odds - hourly public page refresh (no redeploy)
 
 on:
   schedule:
-    # Every hour, Taiwan UTC+8. GitHub may start scheduled runs late.
-    - cron: "0 * * * *"
+    # Once each hour, away from the documented GitHub top-of-hour load spike.
+    # Existing recovery monitors and freshness checks remain unchanged.
+    - cron: "13 * * * *"
   workflow_dispatch:
   workflow_call:
     inputs:
