@@ -643,7 +643,8 @@ async def continuous_refresh(app):
             app.state.last_fixture_refresh_slot = slot
             log.info("scheduled_fixture_refresh start slot=%s", slot)
             results = await asyncio.gather(
-                *(app.state.controller.fixtures.refresh(key) for key in REFRESH_KEYS),
+                *(app.state.controller.fixtures.refresh(key, retry_transient=True)
+                  for key in REFRESH_KEYS),
                 return_exceptions=True,
             )
             counts = {}
