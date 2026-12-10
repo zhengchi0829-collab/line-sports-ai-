@@ -28,7 +28,7 @@ def audit(pair):
   for src,alt in list(dict.fromkeys(p.images))[:15]:
    u=urljoin(url,src)
    if not u.startswith("https://"):continue
-   if not re.search(r"logo|brand|badge|wordmark|mascot",src+" "+alt,re.I) and alt!="og:image": continue
+   if not re.search(r"logo|brand|badge|wordmark|mascot|brescia",src+" "+alt,re.I) and alt!="og:image": continue
    try:
     target,mime,blob=read(u,1800000)
     sig="png" if blob.startswith(b"\x89PNG\r\n\x1a\n") else "jpeg" if blob.startswith(b"\xff\xd8") else "webp" if blob[:4]==b"RIFF" and blob[8:12]==b"WEBP" else "other"
@@ -36,7 +36,7 @@ def audit(pair):
    except Exception as e: out.append({"url":u,"alt":alt,"error":type(e).__name__})
   return {"name":name,"page":url,"assets":out}
  except Exception as e:return {"name":name,"error":type(e).__name__}
-sites={"Brescia Bearcats":"https://riverstatesconference.com/schedule.aspx?schedule=2145","Kentucky Christian Knights":"https://libertyflames.com/game-center/15802","Spalding Pelicans":"https://spaldingathletics.com/"}
+sites={"Brescia Bearcats":"https://gocumberlandathletics.com/sports/mens-basketball/stats/2026-27/brescia-university-ky-/boxscore/15950","Brescia opponent official":"https://gomocs.com/sports/mens-basketball/stats/2026-27/brescia/boxscore/18561"}
 with ThreadPoolExecutor(max_workers=3) as pool:
  for item in pool.map(audit,sites.items()):print(json.dumps(item,ensure_ascii=False))
 from urllib.parse import urlencode
