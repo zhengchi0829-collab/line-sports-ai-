@@ -91,6 +91,9 @@ class RetainedSportsNavigationTests(unittest.TestCase):
         from app.team_logos import NCAA_VERIFIED_BADGES, team_logo_url, _allowed_image_url
         from urllib.parse import parse_qs, urlparse
         self.assertEqual(set(NCAA_VERIFIED_BADGES), {
+            "Brescia Bearcats",
+            "Kentucky Christian Knights",
+            "Spalding Pelicans",
             "Bluefield Ramblin' Rams",
             "Cumberland Phoenix",
             "Justice Lions",
