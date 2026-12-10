@@ -70,6 +70,30 @@ class RemoteOddsTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(
                 gateway.official_daily_rows("足球", NOW.date().isoformat(), now=NOW), [])
 
+    async def test_older_cdn_response_does_not_replace_newer_verified_data(self):
+        older = fixture()
+        older["captured_at"] = (NOW - timedelta(minutes=45)).isoformat()
+        older["leagues"]["足球"][0]["away_price"] = 2.0
+        calls = []
+        def serve(request):
+            calls.append(request)
+            return httpx.Response(200, json=fixture() if len(calls) == 1 else older)
+        async with httpx.AsyncClient(transport=httpx.MockTransport(serve)) as client:
+            gateway = OddsGateway(client)
+            await gateway.refresh_remote_reference(NOW)
+            gateway.tw_remote_checked = 0
+            state = await gateway.refresh_remote_reference(NOW + timedelta(minutes=5))
+            self.assertEqual(state["status"], "ok")
+            self.assertEqual(state["refresh_status"], "older_snapshot_ignored")
+            self.assertEqual(state["captured_at"], NOW.isoformat())
+            self.assertEqual(state["source_captured_at"], older["captured_at"])
+            self.assertEqual(gateway.tw_remote["leagues"]["足球"][0]["away_price"], 3.95)
+            gateway.tw_remote_checked = 0
+            expired = await gateway.refresh_remote_reference(NOW + timedelta(minutes=91))
+            self.assertEqual(expired["status"], "stale_snapshot")
+            self.assertEqual(gateway.official_daily_rows(
+                "足球", NOW.date().isoformat(), now=NOW + timedelta(minutes=91)), [])
+
     async def test_invalid_source_is_not_accepted(self):
         broken = fixture()
         broken["source_url"] = "https://some-bookmaker.example/odds"
