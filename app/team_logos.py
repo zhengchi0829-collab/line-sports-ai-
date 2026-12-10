@@ -65,7 +65,7 @@ NCAA_VERIFIED_BADGES = {
     "Bluefield Ramblin' Rams": "https://images.sidearmdev.com/convert?url=https%3a%2f%2fdxbhsrqyrr690.cloudfront.net%2fsidearm.nextgen.sites%2fbluefield.sidearmsports.com%2fimages%2flogos%2fsite%2fsite.png&type=jpeg",
     "Cumberland Phoenix": "https://images.sidearmdev.com/convert?url=https%3a%2f%2fdxbhsrqyrr690.cloudfront.net%2fsidearm.nextgen.sites%2fcumberlandu.sidearmsports.com%2fimages%2flogos%2fsite%2fsite.png&type=jpeg",
     "Justice Lions": "https://images.sidearmdev.com/fit?url=https%3a%2f%2fdxbhsrqyrr690.cloudfront.net%2fsidearm.nextgen.sites%2fdixieathletics.com%2fimages%2f2025%2f9%2f16%2fJusticeUniversity.png&height=80&width=80&type=webp",
-    "Nelson American Indian Warriors": "https://thenccaa.org/common/controls/image_handler.aspx?thumb_id=0&image_path=/images/2026/5/27/Mascot.png",
+    "Nelson American Indian Warriors": "https://images.sidearmdev.com/fit?url=https%3a%2f%2fdxbhsrqyrr690.cloudfront.net%2fsidearm.nextgen.sites%2fnau.sidearmsports.com%2fimages%2flogos%2fsitelogo.png&height=80&width=80&type=webp",
     # Exact image in the university brand page Athletic Logo section.
     "Jarvis Christian Bulldogs": "https://www.jarvis.edu/wp-content/uploads/2025/07/download-2025-07-21T142917.995-480x457.jpg",
     "Mitchell Mariners": "https://upload.wikimedia.org/wikipedia/commons/b/ba/Mitchell_athletics_wmark.png",
