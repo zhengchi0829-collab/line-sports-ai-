@@ -57,6 +57,10 @@ TPBL_OFFICIAL_BADGES.update({
 
 # Exact college athletics wordmarks/marks verified by the read-only PNG probe.
 NCAA_VERIFIED_BADGES = {
+    # Verified opponent schedules and official site: audits 48533341294, 48533510598.
+    "Brescia Bearcats": "https://images.sidearmdev.com/fit?url=https%3a%2f%2fdxbhsrqyrr690.cloudfront.net%2fsidearm.nextgen.sites%2fcumberlandu.sidearmsports.com%2fimages%2flogos%2fBResliaUNiv.png&height=150&width=150&type=webp",
+    "Kentucky Christian Knights": "https://images.sidearmdev.com/crop?url=https%3A%2F%2Fdxbhsrqyrr690.cloudfront.net%2Fsidearm.nextgen.sites%2Flibertyuni.sidearmsports.com%2Fimages%2Flogos%2FKentucky_christian.png&width=100&height=100&type=webp",
+    "Spalding Pelicans": "https://images.sidearmdev.com/convert?url=https%3a%2f%2fdxbhsrqyrr690.cloudfront.net%2fsidearm.nextgen.sites%2fspalding.sidearmsports.com%2fimages%2flogos%2fsite%2fsite.png&type=jpeg",
     # Official athletics site / opponent schedule / NCCAA member profile, audit 48532958864.
     "Bluefield Ramblin' Rams": "https://images.sidearmdev.com/convert?url=https%3a%2f%2fdxbhsrqyrr690.cloudfront.net%2fsidearm.nextgen.sites%2fbluefield.sidearmsports.com%2fimages%2flogos%2fsite%2fsite.png&type=jpeg",
     "Cumberland Phoenix": "https://images.sidearmdev.com/convert?url=https%3a%2f%2fdxbhsrqyrr690.cloudfront.net%2fsidearm.nextgen.sites%2fcumberlandu.sidearmsports.com%2fimages%2flogos%2fsite%2fsite.png&type=jpeg",
