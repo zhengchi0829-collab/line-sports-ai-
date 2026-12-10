@@ -1,6 +1,6 @@
 {
   "day": "2026-12-10",
-  "captured_at": "2026-12-10T19:31:27.303010+08:00",
+  "captured_at": "2026-12-10T20:41:33.984217+08:00",
   "source_url": "https://www.playsport.cc/gamesData/result?allianceid=4&gametime=20261210",
   "league_sources": {
     "足球": "https://www.playsport.cc/gamesData/result?allianceid=4&gametime=20261210"
@@ -9,36 +9,6 @@
   "source_note": "Third-party published Taiwan Sports Lottery reference odds. NOT verified with Taiwan Sports Lottery's live website. Please confirm against the official market before betting.",
   "leagues": {
     "足球": [
-      {
-        "event_id": "1074",
-        "away": "佩斯塔丹格朗",
-        "home": "哲帕拉",
-        "start": "2026-12-10T20:00:00+08:00",
-        "away_price": 1.4,
-        "home_price": 4.2,
-        "draw_price": 3.35,
-        "spread": null,
-        "spread_home_price": null,
-        "spread_away_price": null,
-        "total": 2.5,
-        "over_price": 1.56,
-        "under_price": 1.88
-      },
-      {
-        "event_id": "1154",
-        "away": "阿爾利雅德",
-        "home": "艾卜哈",
-        "start": "2026-12-10T20:30:00+08:00",
-        "away_price": 2.5,
-        "home_price": 2.1,
-        "draw_price": 2.8,
-        "spread": null,
-        "spread_home_price": null,
-        "spread_away_price": null,
-        "total": 2.5,
-        "over_price": 1.9,
-        "under_price": 1.55
-      },
       {
         "event_id": "1164",
         "away": "邱吉爾兄弟",
@@ -66,16 +36,16 @@
         "spread_home_price": null,
         "spread_away_price": null,
         "total": 2.5,
-        "over_price": 1.56,
-        "under_price": 1.88
+        "over_price": 1.53,
+        "under_price": 1.93
       },
       {
         "event_id": "1119",
         "away": "金字塔FC",
         "home": "蘇伊士彼特捷德",
         "start": "2026-12-10T23:00:00+08:00",
-        "away_price": 1.29,
-        "home_price": 5.25,
+        "away_price": 1.28,
+        "home_price": 5.35,
         "draw_price": 3.5,
         "spread": null,
         "spread_home_price": null,
