@@ -36,6 +36,21 @@ def audit(pair):
    except Exception as e: out.append({"url":u,"alt":alt,"error":type(e).__name__})
   return {"name":name,"page":url,"assets":out}
  except Exception as e:return {"name":name,"error":type(e).__name__}
-sites={"Bluefield Ramblin' Rams":"https://burams.com/","Brescia Bearcats":"https://www.bresciabearcats.com/","Cumberland Phoenix":"https://gocumberlandathletics.com/","Kentucky Christian Knights":"https://www.kcuknights.com/","Nelson American Indian Warriors":"https://thenccaa.org/sports/2017/7/7/SAGU_American_Indian_College.aspx","Justice Lions":"https://utahtechtrailblazers.com/sports/mens-basketball/schedule/2026-27"}
-with ThreadPoolExecutor(max_workers=6) as pool:
+sites={"Brescia Bearcats":"https://riverstatesconference.com/schedule.aspx?schedule=2145","Kentucky Christian Knights":"https://libertyflames.com/game-center/15802","Spalding Pelicans":"https://spaldingathletics.com/"}
+with ThreadPoolExecutor(max_workers=3) as pool:
  for item in pool.map(audit,sites.items()):print(json.dumps(item,ensure_ascii=False))
+from urllib.parse import urlencode
+from struct import unpack
+def live(pair):
+ name,src=pair
+ try:
+  _,mime,blob=read("https://line-sports-ai-bot.onrender.com/team-logo?"+urlencode({"name":name,"src":src,"sport":"basketball_ncaa","v":"2"}),1000000)
+  return {"live":name,"mime":mime,"size":unpack(">II",blob[16:24]),"bytes":len(blob)}
+ except Exception as e:return {"live":name,"error":type(e).__name__}
+try:
+ _,_,b=read("https://line-sports-ai-bot.onrender.com/health",100000)
+ print("LIVE_HEALTH",b.decode())
+except Exception as e: print("LIVE_HEALTH",type(e).__name__)
+logos={"Bluefield Ramblin' Rams":"https://images.sidearmdev.com/convert?url=https%3a%2f%2fdxbhsrqyrr690.cloudfront.net%2fsidearm.nextgen.sites%2fbluefield.sidearmsports.com%2fimages%2flogos%2fsite%2fsite.png&type=jpeg","Cumberland Phoenix":"https://images.sidearmdev.com/convert?url=https%3a%2f%2fdxbhsrqyrr690.cloudfront.net%2fsidearm.nextgen.sites%2fcumberlandu.sidearmsports.com%2fimages%2flogos%2fsite%2fsite.png&type=jpeg","Justice Lions":"https://images.sidearmdev.com/fit?url=https%3a%2f%2fdxbhsrqyrr690.cloudfront.net%2fsidearm.nextgen.sites%2fdixieathletics.com%2fimages%2f2025%2f9%2f16%2fJusticeUniversity.png&height=80&width=80&type=webp","Nelson American Indian Warriors":"https://thenccaa.org/common/controls/image_handler.aspx?thumb_id=0&image_path=/images/2026/5/27/Mascot.png"}
+with ThreadPoolExecutor(max_workers=4) as p:
+ for item in p.map(live,logos.items()):print(json.dumps(item,ensure_ascii=False))
