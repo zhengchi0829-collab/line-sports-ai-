@@ -357,6 +357,7 @@ class Fixtures:
         self.retry_after: dict[str, float] = {}
         self.last: dict[str, Snapshot] = {}
         self.date_cache: dict[tuple[str, date], tuple[float, Snapshot]] = {}
+        self.scheduled_retry_limit = asyncio.Semaphore(4)
 
     def cached_or_warm(self, sport: str) -> Snapshot:
         """Fast scheduled-cache read for buttons; never wait on upstream HTTP.
@@ -635,9 +636,30 @@ class Fixtures:
                  sport, selected, len(snap.games), successes, len(errors))
         return snap
 
-    async def refresh(self, sport: str) -> Snapshot:
+    async def refresh(self, sport: str, *, retry_transient: bool = False) -> Snapshot:
         now = datetime.now(TZ)
-        results = await asyncio.gather(*(self.source(*spec) for spec in self.specs(sport, now)))
+        specs = self.specs(sport, now)
+        results = await asyncio.gather(*(self.source(*spec) for spec in specs))
+        if retry_transient:
+            # The regular fixture slots are several hours apart. Recover an
+            # isolated transient failure within this same slot, retaining all
+            # successful source responses. Respect source()'s 30s cooldown.
+            transient = {"ConnectTimeout", "ReadTimeout", "WriteTimeout",
+                         "PoolTimeout", "TimeoutError", "ConnectError",
+                         "ReadError", "WriteError", "RemoteProtocolError",
+                         "http_500", "http_502", "http_503", "http_504"}
+            indices = [i for i, (_, error) in enumerate(results)
+                       if error and error.rsplit(":", 1)[-1] in transient]
+            if indices:
+                await asyncio.sleep(31)
+                async def retry_one(i):
+                    async with self.scheduled_retry_limit:
+                        return i, await self.source(*specs[i])
+                recovered = await asyncio.gather(*(retry_one(i) for i in indices))
+                for i, result in recovered:
+                    results[i] = result
+                log.info("fixture_transient_recovery sport=%s retried=%s recovered=%s",
+                         sport, len(indices), sum(result[1] is None for _, result in recovered))
         errors = [error for _, error in results if error]
         # Source errors are independent: a failed NBA source cannot skip the others.
         unique: dict[tuple, Game] = {}
