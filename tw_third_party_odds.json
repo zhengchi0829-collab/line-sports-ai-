@@ -1,6 +1,6 @@
 {
   "day": "2026-12-14",
-  "captured_at": "2026-12-14T10:11:03.869913+08:00",
+  "captured_at": "2026-12-14T13:56:11.458234+08:00",
   "source_url": "https://www.playsport.cc/gamesData/result?allianceid=4&gametime=20261214",
   "league_sources": {
     "足球": "https://www.playsport.cc/gamesData/result?allianceid=4&gametime=20261214"
@@ -14,9 +14,9 @@
         "away": "阿雷馬",
         "home": "PSIM日惹",
         "start": "2026-12-14T16:30:00+08:00",
-        "away_price": 2.75,
-        "home_price": 1.8,
-        "draw_price": 3.0,
+        "away_price": 2.7,
+        "home_price": 1.85,
+        "draw_price": 2.95,
         "spread": null,
         "spread_home_price": null,
         "spread_away_price": null,
@@ -36,8 +36,8 @@
         "spread_home_price": null,
         "spread_away_price": null,
         "total": 2.5,
-        "over_price": 1.55,
-        "under_price": 1.9
+        "over_price": 1.6,
+        "under_price": 1.85
       },
       {
         "event_id": "1162",
@@ -51,8 +51,8 @@
         "spread_home_price": null,
         "spread_away_price": null,
         "total": 2.5,
-        "over_price": 1.62,
-        "under_price": 1.82
+        "over_price": 1.66,
+        "under_price": 1.76
       },
       {
         "event_id": "1013",
@@ -75,12 +75,12 @@
         "home": "佩西比萬隆",
         "start": "2026-12-14T20:00:00+08:00",
         "away_price": 7.0,
-        "home_price": 1.12,
-        "draw_price": 4.55,
+        "home_price": 1.13,
+        "draw_price": 4.5,
         "spread": null,
         "spread_home_price": null,
         "spread_away_price": null,
-        "total": 2.5,
+        "total": 3.5,
         "over_price": 1.76,
         "under_price": 1.66
       },
@@ -119,9 +119,9 @@
         "away": "扎馬雷克",
         "home": "索莫哈",
         "start": "2026-12-14T23:00:00+08:00",
-        "away_price": 1.9,
-        "home_price": 3.0,
-        "draw_price": 2.55,
+        "away_price": 2.0,
+        "home_price": 2.85,
+        "draw_price": 2.5,
         "spread": null,
         "spread_home_price": null,
         "spread_away_price": null,
